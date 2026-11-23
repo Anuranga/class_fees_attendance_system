@@ -85,6 +85,36 @@ class Student extends Model
     }
 
     /**
+     * Resolve and normalize the student's WhatsApp number for wa.me links.
+     * Prefers contact_number (Contact/WhatsApp), falling back to guardian_phone.
+     */
+    public function getWhatsappPhoneAttribute(): ?string
+    {
+        $raw = trim((string) ($this->contact_number ?: $this->guardian_phone ?: ''));
+        $digits = preg_replace('/\D+/', '', $raw);
+
+        if (! $digits || strlen($digits) < 7) {
+            return null;
+        }
+
+        // Convert Sri Lankan local mobile/landline format (07XXXXXXXX -> 947XXXXXXXX)
+        if (str_starts_with($digits, '0') && strlen($digits) === 10) {
+            return '94'.substr($digits, 1);
+        }
+
+        if (strlen($digits) === 9 && str_starts_with($digits, '7')) {
+            return '94'.$digits;
+        }
+
+        return $digits;
+    }
+
+    public function hasWhatsappNumber(): bool
+    {
+        return $this->whatsapp_phone !== null;
+    }
+
+    /**
      * Generate next sequential admission number if not provided
      */
     public static function generateAdmissionNumber(): string

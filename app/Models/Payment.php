@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -70,5 +71,45 @@ class Payment extends Model
     public static function generateReceiptNumber(): string
     {
         return 'RCP-'.date('Ym').'-'.strtoupper(Str::random(6));
+    }
+
+    /**
+     * Build a clean WhatsApp payment confirmation message for this receipt.
+     */
+    public function whatsappMessage(): string
+    {
+        $this->loadMissing(['student', 'classRoom.teacher']);
+
+        $studentName = $this->student?->full_name ?? 'Student';
+        $className = $this->classRoom?->name ?? 'Class';
+        $amount = number_format((float) $this->amount, 2);
+        $receiptNo = $this->receipt_no;
+        $teacherName = $this->classRoom?->teacher?->name ?? 'Instructor';
+
+        $periodLabel = $this->isDaily()
+            ? 'Daily Session ('.($this->paid_date ? $this->paid_date->format('M d, Y') : date('M d, Y')).')'
+            : Carbon::createFromFormat('Y-m', $this->payment_month)->format('F Y');
+
+        return "Payment Receipt Notification:\n"
+            ."Dear Student / Parent,\n"
+            ."We have received LKR {$amount} ({$this->payment_method}) for {$studentName} ({$className}) - {$periodLabel}.\n"
+            ."Receipt No: {$receiptNo}\n"
+            ."Instructor: {$teacherName}\n"
+            .'Thank you!';
+    }
+
+    /**
+     * Generate a direct wa.me URL if the student has a valid WhatsApp number.
+     */
+    public function whatsappUrl(): ?string
+    {
+        $this->loadMissing('student');
+
+        $phone = $this->student?->whatsapp_phone;
+        if (! $phone) {
+            return null;
+        }
+
+        return "https://wa.me/{$phone}?text=".rawurlencode($this->whatsappMessage());
     }
 }

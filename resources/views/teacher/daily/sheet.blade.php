@@ -313,6 +313,13 @@
                                                 <a href="{{ route('teacher.fees.receipt', $sp) }}" target="_blank" class="text-indigo-600 hover:text-indigo-800 text-[10px] font-mono underline" title="View Receipt">
                                                     {{ $sp->receipt_no }}
                                                 </a>
+                                                @if($spWaUrl = $sp->whatsappUrl())
+                                                    <a href="{{ $spWaUrl }}" target="_blank" rel="noopener noreferrer"
+                                                       class="inline-flex items-center justify-center w-5 h-5 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white transition-colors"
+                                                       title="Send WhatsApp Payment Confirmation">
+                                                        <i class="fa-brands fa-whatsapp text-[11px]"></i>
+                                                    </a>
+                                                @endif
                                             </div>
                                         @endforeach
                                     @else
@@ -585,11 +592,21 @@
                                     {{ $payment->collector?->name ?? $payment->teacher?->name }}
                                 </td>
                                 <td class="py-3 px-4 text-right">
-                                    <a href="{{ route('teacher.fees.receipt', $payment) }}" target="_blank" 
-                                       class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold text-xs inline-flex items-center gap-1">
-                                        <i class="fa-solid fa-receipt text-[10px]"></i>
-                                        <span>View</span>
-                                    </a>
+                                    <div class="inline-flex items-center justify-end gap-1.5">
+                                        @if($waUrl = $payment->whatsappUrl())
+                                            <a href="{{ $waUrl }}" target="_blank" rel="noopener noreferrer"
+                                               class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs inline-flex items-center gap-1 shadow-2xs transition-colors"
+                                               title="Send WhatsApp Payment Confirmation">
+                                                <i class="fa-brands fa-whatsapp text-sm"></i>
+                                                <span>WhatsApp</span>
+                                            </a>
+                                        @endif
+                                        <a href="{{ route('teacher.fees.receipt', $payment) }}" target="_blank" 
+                                           class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold text-xs inline-flex items-center gap-1">
+                                            <i class="fa-solid fa-receipt text-[10px]"></i>
+                                            <span>View</span>
+                                        </a>
+                                    </div>
                                 </td>
                             </tr>
                         @empty

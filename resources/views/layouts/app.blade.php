@@ -219,10 +219,21 @@
             <!-- Flash Alerts -->
             <div class="px-6 pt-5">
                 @if(session('success'))
-                    <div x-data="{ show: true }" x-show="show" class="mb-4 rounded-xl p-4 bg-emerald-50 border border-emerald-200 text-emerald-900 flex items-start gap-3 shadow-sm">
-                        <i class="fa-solid fa-circle-check text-emerald-600 text-lg mt-0.5"></i>
-                        <div class="flex-1 text-sm font-medium">{{ session('success') }}</div>
-                        <button @click="show = false" class="text-emerald-500 hover:text-emerald-800"><i class="fa-solid fa-xmark"></i></button>
+                    <div x-data="{ show: true }" x-show="show" class="mb-4 rounded-xl p-4 bg-emerald-50 border border-emerald-200 text-emerald-900 flex flex-col sm:flex-row sm:items-center gap-3 shadow-sm">
+                        <div class="flex items-start gap-3 flex-1">
+                            <i class="fa-solid fa-circle-check text-emerald-600 text-lg mt-0.5 shrink-0"></i>
+                            <div class="flex-1 text-sm font-medium">{{ session('success') }}</div>
+                        </div>
+                        <div class="flex items-center gap-2 shrink-0">
+                            @if(session('whatsapp_payment_url'))
+                                <a href="{{ session('whatsapp_payment_url') }}" target="_blank" rel="noopener noreferrer"
+                                   class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-md shadow-emerald-600/30 inline-flex items-center gap-1.5 transition-all">
+                                    <i class="fa-brands fa-whatsapp text-sm"></i>
+                                    <span>Send WhatsApp Message</span>
+                                </a>
+                            @endif
+                            <button @click="show = false" class="text-emerald-500 hover:text-emerald-800 p-1 cursor-pointer"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
                     </div>
                 @endif
 
@@ -411,26 +422,23 @@
 
     <script>
         function confirmDialogManager() {
+            let pendingForm = null;
+
             return {
                 open: false,
                 title: 'Confirm Removal',
                 message: 'Are you sure you want to remove this record?',
                 item: '',
                 confirmText: 'Yes, Delete',
-                pendingForm: null,
 
                 init() {
                     document.addEventListener('submit', (event) => {
                         const form = event.target;
                         if (!(form instanceof HTMLFormElement)) return;
                         if (!form.hasAttribute('data-confirm-title') && !form.hasAttribute('data-confirm-message')) return;
-                        if (form.dataset.confirmed === 'true') {
-                            delete form.dataset.confirmed;
-                            return;
-                        }
 
                         event.preventDefault();
-                        this.pendingForm = form;
+                        pendingForm = form;
                         this.title = form.dataset.confirmTitle || 'Confirm Removal';
                         this.message = form.dataset.confirmMessage || 'Are you sure you want to delete this record?';
                         this.item = form.dataset.confirmItem || '';
@@ -441,16 +449,15 @@
 
                 close() {
                     this.open = false;
-                    this.pendingForm = null;
+                    pendingForm = null;
                 },
 
                 confirm() {
-                    if (this.pendingForm) {
-                        const formToSubmit = this.pendingForm;
+                    if (pendingForm) {
+                        const formToSubmit = pendingForm;
                         this.open = false;
-                        this.pendingForm = null;
-                        formToSubmit.dataset.confirmed = 'true';
-                        formToSubmit.requestSubmit ? formToSubmit.requestSubmit() : formToSubmit.submit();
+                        pendingForm = null;
+                        HTMLFormElement.prototype.submit.call(formToSubmit);
                     }
                 }
             };

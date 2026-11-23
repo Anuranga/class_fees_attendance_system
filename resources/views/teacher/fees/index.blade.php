@@ -158,7 +158,19 @@
                             <!-- Actions -->
                             <td class="py-3 px-4 text-right">
                                 @if($record->is_paid)
+                                    @php
+                                        $waUrl = $record->payment->whatsappUrl();
+                                    @endphp
                                     <div class="flex items-center justify-end gap-1.5">
+                                        @if($waUrl)
+                                            <a href="{{ $waUrl }}" target="_blank" rel="noopener noreferrer"
+                                               class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-xs transition-colors flex items-center gap-1"
+                                               title="Send WhatsApp Payment Confirmation">
+                                                <i class="fa-brands fa-whatsapp text-sm"></i>
+                                                <span>WhatsApp</span>
+                                            </a>
+                                        @endif
+
                                         <a href="{{ route('teacher.fees.receipt', $record->payment) }}" 
                                            class="px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold text-xs border border-indigo-200 transition-colors flex items-center gap-1"
                                            title="Print Receipt or Send WhatsApp Notification">

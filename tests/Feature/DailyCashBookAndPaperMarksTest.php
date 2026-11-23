@@ -297,4 +297,89 @@ class DailyCashBookAndPaperMarksTest extends TestCase
 
         $this->assertDatabaseMissing('classes', ['id' => $class->id]);
     }
+
+    public function test_whatsapp_button_and_normalized_url_appear_when_student_pays_with_whatsapp_number(): void
+    {
+        $teacher = $this->createTeacher('wa-teacher@test.lk');
+
+        $class = ClassRoom::create([
+            'teacher_id' => $teacher->id,
+            'name' => 'A/L ICT Batch',
+            'grade_level' => 'Grade 13',
+            'monthly_fee' => 3500,
+        ]);
+
+        $studentWithWa = Student::create([
+            'admission_number' => 'ADM-WA-01',
+            'full_name' => 'Kavindu Perera',
+            'gender' => 'male',
+            'contact_number' => '077 123 4567',
+            'guardian_name' => 'Mr. Perera',
+            'guardian_phone' => '077 123 4567',
+        ]);
+
+        $studentNoWa = Student::create([
+            'admission_number' => 'ADM-WA-02',
+            'full_name' => 'No Phone Student',
+            'gender' => 'male',
+            'contact_number' => 'N/A',
+            'guardian_name' => 'Guardian',
+            'guardian_phone' => 'N/A',
+        ]);
+
+        $this->enrollStudent($class, $studentWithWa, 'ICT-001');
+        $this->enrollStudent($class, $studentNoWa, 'ICT-002');
+
+        // 1. Collect fee for student with WhatsApp number
+        $month = Carbon::now()->format('Y-m');
+        $collectResponse = $this->actingAs($teacher)->post(route('teacher.fees.collect'), [
+            'class_id' => $class->id,
+            'student_id' => $studentWithWa->id,
+            'payment_type' => 'monthly',
+            'payment_month' => $month,
+            'amount' => 3500,
+            'payment_method' => 'cash',
+        ]);
+
+        $payment = Payment::where('student_id', $studentWithWa->id)->firstOrFail();
+        $collectResponse->assertRedirect(route('teacher.fees.receipt', $payment));
+        $collectResponse->assertSessionHas('whatsapp_payment_url');
+
+        // Verify normalized Sri Lankan international format (94771234567)
+        $waUrl = $payment->whatsappUrl();
+        $this->assertNotNull($waUrl);
+        $this->assertStringStartsWith('https://wa.me/94771234567?text=', $waUrl);
+
+        // Verify Receipt page & Fee Ledger display WhatsApp button
+        $this->actingAs($teacher)
+            ->get(route('teacher.fees.receipt', $payment))
+            ->assertOk()
+            ->assertSee('Send WhatsApp Receipt')
+            ->assertSee('https://wa.me/94771234567?text=', false);
+
+        $this->actingAs($teacher)
+            ->get(route('teacher.fees.index', ['class_id' => $class->id, 'month' => $month]))
+            ->assertOk()
+            ->assertSee('https://wa.me/94771234567?text=', false);
+
+        // 2. Collect fee for student WITHOUT valid WhatsApp number
+        $collectNoWaResponse = $this->actingAs($teacher)->post(route('teacher.fees.collect'), [
+            'class_id' => $class->id,
+            'student_id' => $studentNoWa->id,
+            'payment_type' => 'monthly',
+            'payment_month' => $month,
+            'amount' => 3500,
+            'payment_method' => 'cash',
+        ]);
+
+        $paymentNoWa = Payment::where('student_id', $studentNoWa->id)->firstOrFail();
+        $collectNoWaResponse->assertSessionMissing('whatsapp_payment_url');
+        $this->assertNull($paymentNoWa->whatsappUrl());
+
+        $this->actingAs($teacher)
+            ->get(route('teacher.fees.receipt', $paymentNoWa))
+            ->assertOk()
+            ->assertDontSee('Send WhatsApp Receipt')
+            ->assertSee('No WhatsApp #');
+    }
 }

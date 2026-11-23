@@ -15,12 +15,19 @@
         </a>
 
         <div class="flex items-center gap-2.5">
-            <!-- WhatsApp Dispatch -->
-            <a href="{{ $whatsAppUrl }}" target="_blank"
-               class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-md shadow-emerald-600/30 flex items-center gap-1.5 transition-all">
-                <i class="fa-brands fa-whatsapp text-sm"></i>
-                <span>Send WhatsApp Receipt</span>
-            </a>
+            <!-- WhatsApp Dispatch (only displayed if student has a valid WhatsApp number) -->
+            @if($whatsAppUrl)
+                <a href="{{ $whatsAppUrl }}" target="_blank" rel="noopener noreferrer"
+                   class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-md shadow-emerald-600/30 flex items-center gap-1.5 transition-all">
+                    <i class="fa-brands fa-whatsapp text-sm"></i>
+                    <span>Send WhatsApp Receipt</span>
+                </a>
+            @else
+                <span class="px-3 py-2 rounded-xl bg-slate-100 text-slate-400 text-xs font-semibold border border-slate-200 flex items-center gap-1.5" title="No valid WhatsApp number saved for this student">
+                    <i class="fa-brands fa-whatsapp text-sm"></i>
+                    <span>No WhatsApp #</span>
+                </span>
+            @endif
 
             <!-- Copy SMS Text -->
             <button @click="navigator.clipboard.writeText(`{{ addslashes($messageText) }}`); copiedMsg = true; setTimeout(() => copiedMsg = false, 2500)"

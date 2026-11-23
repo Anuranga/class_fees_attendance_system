@@ -382,7 +382,16 @@ class AttendanceController extends Controller
                     'notes' => $request->input('notes') ?: ($paymentType === 'daily' ? "Daily fee on {$paidDate}" : "Fee for {$paymentMonth}"),
                 ]);
 
+                $payment->load(['student', 'classRoom.teacher']);
                 $message .= " & Cash Payment of LKR {$payment->amount} recorded (Receipt: {$receiptNo})";
+
+                $redirect = back()->with('success', $message);
+                if ($whatsAppUrl = $payment->whatsappUrl()) {
+                    $redirect->with('whatsapp_payment_url', $whatsAppUrl)
+                        ->with('whatsapp_student_name', $student->full_name);
+                }
+
+                return $redirect;
             }
         }
 
@@ -435,7 +444,7 @@ class AttendanceController extends Controller
             ->values();
 
         // 3. Payments collected on this specific date
-        $payments = Payment::with(['student', 'classRoom', 'collector'])
+        $payments = Payment::with(['student', 'classRoom.teacher', 'collector'])
             ->whereIn('class_id', $filteredClassIds)
             ->whereDate('paid_date', $date)
             ->orderBy('created_at', 'desc')

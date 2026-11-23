@@ -44,7 +44,8 @@ class FeeController extends Controller
         $enrollments = $enrollmentsQuery->get();
 
         // Get all payments for these classes in the selected month
-        $payments = Payment::whereIn('class_id', $targetClassIds)
+        $payments = Payment::with(['student', 'classRoom.teacher'])
+            ->whereIn('class_id', $targetClassIds)
             ->where('payment_month', $selectedMonth)
             ->get()
             ->keyBy(function ($p) {
@@ -127,7 +128,7 @@ class FeeController extends Controller
             abort(403, 'Unauthorized.');
         }
 
-        $paidDate = $validated['paid_date'] ?: Carbon::today()->toDateString();
+        $paidDate = ($validated['paid_date'] ?? null) ?: Carbon::today()->toDateString();
         $paymentMonth = $paymentType === 'daily'
             ? Carbon::parse($paidDate)->format('Y-m')
             : $validated['payment_month'];
@@ -157,12 +158,21 @@ class FeeController extends Controller
             'payment_month' => $paymentMonth,
             'paid_date' => $paidDate,
             'receipt_no' => $receiptNo,
-            'payment_method' => $validated['payment_method'] ?: 'cash',
-            'notes' => $validated['notes'] ?: ($paymentType === 'daily' ? "Daily session fee on {$paidDate}" : null),
+            'payment_method' => ($validated['payment_method'] ?? null) ?: 'cash',
+            'notes' => ($validated['notes'] ?? null) ?: ($paymentType === 'daily' ? "Daily session fee on {$paidDate}" : null),
         ]);
 
-        return redirect()->route('teacher.fees.receipt', $payment)
+        $payment->load(['student', 'classRoom.teacher']);
+
+        $redirect = redirect()->route('teacher.fees.receipt', $payment)
             ->with('success', "Cash payment of LKR {$payment->amount} recorded! Receipt: {$payment->receipt_no}");
+
+        if ($whatsAppUrl = $payment->whatsappUrl()) {
+            $redirect->with('whatsapp_payment_url', $whatsAppUrl)
+                ->with('whatsapp_student_name', $payment->student?->full_name);
+        }
+
+        return $redirect;
     }
 
     /**
@@ -176,24 +186,8 @@ class FeeController extends Controller
             abort(403, 'Unauthorized.');
         }
 
-        // Format pre-filled WhatsApp & SMS message
-        $studentName = $payment->student->full_name;
-        $className = $payment->classRoom->name;
-        $month = Carbon::createFromFormat('Y-m', $payment->payment_month)->format('F Y');
-        $amount = number_format($payment->amount, 2);
-        $receiptNo = $payment->receipt_no;
-        $teacherName = $payment->classRoom->teacher->name;
-
-        $messageText = "Payment Receipt Notification:\n"
-            ."Dear Parent/Guardian,\n"
-            ."We have received {$amount} cash fee for {$studentName} ({$className}) for {$month}.\n"
-            ."Receipt No: {$receiptNo}\n"
-            ."Instructor: {$teacherName}\n"
-            .'Thank you!';
-
-        // Clean guardian phone for WhatsApp link
-        $guardianPhoneClean = preg_replace('/[^0-9]/', '', $payment->student->guardian_phone);
-        $whatsAppUrl = "https://wa.me/{$guardianPhoneClean}?text=".urlencode($messageText);
+        $messageText = $payment->whatsappMessage();
+        $whatsAppUrl = $payment->whatsappUrl();
 
         return view('teacher.fees.receipt', [
             'payment' => $payment,
