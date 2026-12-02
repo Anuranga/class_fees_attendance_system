@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#4f46e5"/>
+      <stop offset="100%" stop-color="#7c3aed"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#bg)"/>
+  <!-- Graduation Cap -->
+  <path d="M32 16L10 26L32 36L54 26L32 16Z" fill="#ffffff"/>
+  <path d="M19 32V41C19 44.5 24.8 48 32 48C39.2 48 45 44.5 45 41V32L32 38L19 32Z" fill="#e0e7ff"/>
+  <path d="M51 28V39" stroke="#ffffff" stroke-width="3" stroke-linecap="round"/>
+  <circle cx="51" cy="41" r="2.8" fill="#34d399"/>
+</svg>
