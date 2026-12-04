@@ -74,28 +74,63 @@ class Payment extends Model
     }
 
     /**
-     * Build a clean WhatsApp payment confirmation message for this receipt.
+     * Format a YYYY-MM string into a natural Sinhala month label (e.g., "2026 දෙසැම්බර්").
+     */
+    public static function sinhalaMonthLabel(string $yearMonth): string
+    {
+        $sinhalaMonths = [
+            1 => 'ජනවාරි',
+            2 => 'පෙබරවාරි',
+            3 => 'මාර්තු',
+            4 => 'අප්‍රේල්',
+            5 => 'මැයි',
+            6 => 'ජූනි',
+            7 => 'ජූලි',
+            8 => 'අගෝස්තු',
+            9 => 'සැප්තැම්බර්',
+            10 => 'ඔක්තෝබර්',
+            11 => 'නොවැම්බර්',
+            12 => 'දෙසැම්බර්',
+        ];
+
+        try {
+            $carbon = Carbon::createFromFormat('Y-m', $yearMonth);
+            $monthName = $sinhalaMonths[$carbon->month] ?? $carbon->format('F');
+
+            return $carbon->year.' '.$monthName;
+        } catch (\Throwable) {
+            return $yearMonth;
+        }
+    }
+
+    /**
+     * Build a respectful Sinhala WhatsApp payment received confirmation message for this receipt.
      */
     public function whatsappMessage(): string
     {
         $this->loadMissing(['student', 'classRoom.teacher']);
 
-        $studentName = $this->student?->full_name ?? 'Student';
-        $className = $this->classRoom?->name ?? 'Class';
+        $studentName = $this->student?->full_name ?? 'ශිෂ්‍යයා';
+        $className = $this->classRoom?->name ?? 'පන්තිය';
         $amount = number_format((float) $this->amount, 2);
         $receiptNo = $this->receipt_no;
-        $teacherName = $this->classRoom?->teacher?->name ?? 'Instructor';
+        $teacherName = $this->classRoom?->teacher?->name ?? 'ගුරුභවතා';
+        $paidDateStr = $this->paid_date ? $this->paid_date->format('Y-m-d') : date('Y-m-d');
 
-        $periodLabel = $this->isDaily()
-            ? 'Daily Session ('.($this->paid_date ? $this->paid_date->format('M d, Y') : date('M d, Y')).')'
-            : Carbon::createFromFormat('Y-m', $this->payment_month)->format('F Y');
+        if ($this->isDaily()) {
+            $periodSentence = "{$paidDateStr} දින පන්ති ගාස්තුව";
+        } else {
+            $monthLabel = self::sinhalaMonthLabel($this->payment_month);
+            $periodSentence = "{$monthLabel} මාසික පන්ති ගාස්තුව";
+        }
 
-        return "Payment Receipt Notification:\n"
-            ."Dear Student / Parent,\n"
-            ."We have received LKR {$amount} ({$this->payment_method}) for {$studentName} ({$className}) - {$periodLabel}.\n"
-            ."Receipt No: {$receiptNo}\n"
-            ."Instructor: {$teacherName}\n"
-            .'Thank you!';
+        return "✅ *පන්ති ගාස්තු ගෙවීමේ රිසිට්පත*\n\n"
+            ."ආදරණීය දෙමාපිය / ශිෂ්‍යයා වෙත,\n\n"
+            ."*{$studentName}* සිසුවාගේ *{$className}* පන්තිය සඳහා {$periodSentence} ලෙස *රු. {$amount}* මුදලක් සාර්ථකව ලැබුණු බව ගෞරවයෙන් දැනුම් දෙමු.\n\n"
+            ."📄 රිසිට්පත් අංකය: {$receiptNo}\n"
+            ."📅 දිනය: {$paidDateStr}\n"
+            ."👨‍🏫 ගුරුභවතා: {$teacherName}\n\n"
+            .'ඔබගේ කාරුණික සහයෝගයට හදපිරි ස්තූතියි! 🙏';
     }
 
     /**
@@ -111,5 +146,68 @@ class Payment extends Model
         }
 
         return "https://wa.me/{$phone}?text=".rawurlencode($this->whatsappMessage());
+    }
+
+    /**
+     * Build a courteous, honorable Sinhala fee payment reminder message.
+     *
+     * @param  array<int, string>  $dueMonths  List of YYYY-MM billing months due
+     */
+    public static function courteousReminderMessage(
+        Student $student,
+        ClassRoom $class,
+        array $dueMonths,
+        bool $includesLastMonth = false,
+        bool $includesThirdWeekCurrent = false
+    ): string {
+        $class->loadMissing('teacher');
+
+        $studentName = $student->full_name;
+        $className = $class->name;
+        $amount = number_format((float) $class->monthly_fee, 2);
+        $teacherName = $class->teacher?->name ?? 'ගුරුභවතා';
+
+        $monthLabels = array_map(fn (string $m): string => self::sinhalaMonthLabel($m), $dueMonths);
+        $monthsText = implode(' සහ ', $monthLabels);
+
+        if ($includesLastMonth && $includesThirdWeekCurrent) {
+            $body = "*{$studentName}* සිසුවාගේ *{$className}* පන්තියේ පසුගිය මාසය සහ මෙම මාසය (*{$monthsText}*) සඳහා වන මාසික පන්ති ගාස්තු (මාසිකව *රු. {$amount}*) තවමත් අපගේ වාර්තාවල සටහන් වී නොමැති බව කාරුණිකව හා ගෞරවයෙන් සිහිපත් කරමු.\n\n"
+                .'මෙම මාසයේ තෙවන සතියට පැමිණ ඇති බැවින්, ඉදිරි පන්ති දිනයේදී හෝ ඔබට පහසු අවස්ථාවක එම ගාස්තු ගෙවා නිම කිරීමට කාරුණික වන ලෙස ගෞරවයෙන් ඉල්ලා සිටිමු.';
+        } elseif ($includesLastMonth) {
+            $body = "*{$studentName}* සිසුවාගේ *{$className}* පන්තියේ පසුගිය මාසය (*{$monthsText}*) සඳහා වන පන්ති ගාස්තුව (*රු. {$amount}*) තවමත් අපගේ වාර්තාවල සටහන් වී නොමැති බව කාරුණිකව හා ගෞරවයෙන් සිහිපත් කරමු.\n\n"
+                .'ඉදිරි පන්ති දිනයේදී හෝ ඔබට පහසු අවස්ථාවක එම ගාස්තුව ගෙවා නිම කිරීමට කාරුණික වන ලෙස ගෞරවයෙන් ඉල්ලා සිටිමු.';
+        } else {
+            $body = "*{$studentName}* සිසුවාගේ *{$className}* පන්තියේ මෙම මාසය (*{$monthsText}*) සඳහා වන පන්ති ගාස්තුව (*රු. {$amount}*) ගෙවීම පිළිබඳව කාරුණිකව හා ගෞරවයෙන් සිහිපත් කරමු.\n\n"
+                .'මෙම මාසයේ තෙවන සතියට පැමිණ ඇති බැවින්, ඉදිරි පන්ති දිනයේදී හෝ ඔබට පහසු අවස්ථාවක එම ගාස්තුව ගෙවා නිම කිරීමට කාරුණික වන ලෙස ගෞරවයෙන් ඉල්ලා සිටිමු.';
+        }
+
+        return "🙏 *පන්ති ගාස්තු පිළිබඳ කාරුණික සිහිකැඳවීමයි*\n\n"
+            ."ආදරණීය දෙමාපිය / ශිෂ්‍යයා වෙත,\n\n"
+            ."{$body}\n\n"
+            ."_(යම් හෙයකින් ඔබ දැනටමත් මෙම ගාස්තුව ගෙවා ඇත්නම්, කරුණාකර මෙම පණිවිඩය නොසලකා හරින්න.)_\n\n"
+            ."👨‍🏫 ගුරුභවතා: {$teacherName}\n"
+            .'ඔබගේ වටිනා සහයෝගයට හදපිරි ස්තූතියි! 🙏';
+    }
+
+    /**
+     * Generate a direct wa.me URL for a courteous Sinhala fee reminder, or null if no WhatsApp number.
+     *
+     * @param  array<int, string>  $dueMonths
+     */
+    public static function courteousReminderWhatsappUrl(
+        Student $student,
+        ClassRoom $class,
+        array $dueMonths,
+        bool $includesLastMonth = false,
+        bool $includesThirdWeekCurrent = false
+    ): ?string {
+        $phone = $student->whatsapp_phone;
+        if (! $phone) {
+            return null;
+        }
+
+        $message = self::courteousReminderMessage($student, $class, $dueMonths, $includesLastMonth, $includesThirdWeekCurrent);
+
+        return "https://wa.me/{$phone}?text=".rawurlencode($message);
     }
 }

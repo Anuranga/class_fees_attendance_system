@@ -82,6 +82,110 @@
         </div>
     </div>
 
+    <!-- Courteous Fee Reminders Panel (Last Month Unpaid OR 3rd Week+ Current Month Unpaid) -->
+    <div class="rounded-2xl bg-white border {{ $reminderQueue->isNotEmpty() ? 'border-amber-200/90' : 'border-emerald-200/80' }} shadow-xs overflow-hidden" x-data="{ remindersOpen: {{ $reminderQueue->isNotEmpty() ? 'true' : 'false' }} }">
+        <div class="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 {{ $reminderQueue->isNotEmpty() ? 'bg-gradient-to-r from-amber-50/80 via-orange-50/40 to-white border-b border-amber-100' : 'bg-emerald-50/40' }}">
+            <div class="flex items-start gap-3">
+                <div class="w-10 h-10 rounded-xl {{ $reminderQueue->isNotEmpty() ? 'bg-amber-100 text-amber-700 border border-amber-200' : 'bg-emerald-100 text-emerald-700 border border-emerald-200' }} flex items-center justify-center text-lg shrink-0">
+                    <i class="fa-brands fa-whatsapp"></i>
+                </div>
+                <div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <h2 class="text-base font-extrabold text-slate-900">Courteous Fee Reminders (Sinhala WhatsApp)</h2>
+                        <span class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold {{ $reminderQueue->isNotEmpty() ? 'bg-amber-100 text-amber-800 border border-amber-200' : 'bg-emerald-100 text-emerald-800 border border-emerald-200' }}">
+                            {{ $reminderQueue->count() }} Student(s)
+                        </span>
+                    </div>
+                    <p class="text-xs text-slate-600 mt-0.5">
+                        Automatically flags students unpaid for <strong>Last Month ({{ $lastMonthLabel }})</strong>
+                        @if($isThirdWeekOrLater)
+                            or <strong>Current Month ({{ $currentMonthLabel }} — 3rd Week+ Active)</strong>.
+                        @else
+                            <span class="text-slate-400">&bull; Current month ({{ $currentMonthLabel }}) reminders activate automatically from the 3rd week (15th onwards).</span>
+                        @endif
+                    </p>
+                </div>
+            </div>
+
+            @if($reminderQueue->isNotEmpty())
+                <button type="button" @click="remindersOpen = !remindersOpen"
+                        class="px-3.5 py-2 rounded-xl bg-white hover:bg-amber-50 text-amber-800 border border-amber-200 text-xs font-bold inline-flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer">
+                    <i class="fa-solid" :class="remindersOpen ? 'fa-chevron-up' : 'fa-chevron-down'"></i>
+                    <span x-text="remindersOpen ? 'Hide Reminders' : 'Show Reminders'"></span>
+                </button>
+            @endif
+        </div>
+
+        @if($reminderQueue->isNotEmpty())
+            <div x-show="remindersOpen" class="overflow-x-auto">
+                <table class="w-full text-left border-collapse min-w-[720px]">
+                    <thead class="bg-slate-50/80 border-b border-slate-200/80 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                        <tr>
+                            <th class="py-3 px-4">Student</th>
+                            <th class="py-3 px-4">Class / Batch</th>
+                            <th class="py-3 px-4">Reminder Reason</th>
+                            <th class="py-3 px-4">Due Amount</th>
+                            <th class="py-3 px-4 text-right">Send Courteous Reminder</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100 text-xs">
+                        @foreach($reminderQueue as $item)
+                            <tr class="hover:bg-amber-50/30 transition-colors" x-data="{ copied: false }">
+                                <td class="py-3 px-4">
+                                    <p class="font-bold text-slate-900">{{ $item->student->full_name }}</p>
+                                    <p class="text-[11px] text-slate-400 font-mono">{{ $item->student->admission_number }} &bull; {{ $item->student->contact_number ?: $item->student->guardian_phone }}</p>
+                                </td>
+                                <td class="py-3 px-4 font-semibold text-slate-700">
+                                    {{ $item->class->name }}
+                                    <span class="text-[10px] text-slate-400 block font-normal">{{ $item->class->grade_level }}</span>
+                                </td>
+                                <td class="py-3 px-4">
+                                    <div class="flex flex-wrap gap-1">
+                                        @if($item->last_month_unpaid)
+                                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800 border border-rose-200">
+                                                Last Month Unpaid ({{ $lastMonthLabel }})
+                                            </span>
+                                        @endif
+                                        @if($item->current_month_third_week_unpaid)
+                                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
+                                                3rd Week+ Current Month ({{ $currentMonthLabel }})
+                                            </span>
+                                        @endif
+                                    </div>
+                                </td>
+                                <td class="py-3 px-4 font-mono font-bold text-slate-800">
+                                    LKR {{ number_format($item->amount_due, 2) }}
+                                </td>
+                                <td class="py-3 px-4 text-right">
+                                    <div class="inline-flex items-center justify-end gap-1.5">
+                                        @if($item->whatsapp_url)
+                                            <a href="{{ $item->whatsapp_url }}" target="_blank" rel="noopener noreferrer"
+                                               class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-xs inline-flex items-center gap-1.5 transition-all"
+                                               title="Send respectful Sinhala reminder via WhatsApp">
+                                                <i class="fa-brands fa-whatsapp text-sm"></i>
+                                                <span>Send Reminder</span>
+                                            </a>
+                                        @else
+                                            <span class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-400 text-[11px] font-semibold">No WhatsApp #</span>
+                                        @endif
+
+                                        <button type="button"
+                                                @click="navigator.clipboard.writeText(@js($item->reminder_message)); copied = true; setTimeout(() => copied = false, 2000)"
+                                                class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs border border-slate-200 inline-flex items-center gap-1 transition-colors cursor-pointer"
+                                                title="Copy Sinhala reminder text">
+                                            <i :class="copied ? 'fa-solid fa-check text-emerald-600' : 'fa-solid fa-copy'"></i>
+                                            <span x-text="copied ? 'Copied' : 'Copy'"></span>
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        @endif
+    </div>
+
     <!-- Student Fee Status Roster -->
     <div class="rounded-2xl bg-white border border-slate-200/80 shadow-xs overflow-hidden">
         <div class="p-5 border-b border-slate-200/80 flex items-center justify-between">
@@ -191,11 +295,21 @@
                                         </form>
                                     </div>
                                 @else
-                                    <button @click="collectModal = true; selectedClassId = '{{ $record->class->id }}'; selectedStudentId = '{{ $record->student->id }}'; selectedAmount = '{{ $record->monthly_fee }}'"
-                                            class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-xs transition-colors inline-flex items-center gap-1">
-                                        <i class="fa-solid fa-hand-holding-dollar"></i>
-                                        <span>Log Cash</span>
-                                    </button>
+                                    <div class="inline-flex items-center justify-end gap-1.5">
+                                        @if($record->reminder_url)
+                                            <a href="{{ $record->reminder_url }}" target="_blank" rel="noopener noreferrer"
+                                               class="px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-bold text-xs transition-colors inline-flex items-center gap-1"
+                                               title="Send Courteous Sinhala Payment Reminder via WhatsApp">
+                                                <i class="fa-brands fa-whatsapp text-emerald-600 text-sm"></i>
+                                                <span>Remind</span>
+                                            </a>
+                                        @endif
+                                        <button @click="collectModal = true; selectedClassId = '{{ $record->class->id }}'; selectedStudentId = '{{ $record->student->id }}'; selectedAmount = '{{ $record->monthly_fee }}'"
+                                                class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-xs transition-colors inline-flex items-center gap-1 cursor-pointer">
+                                            <i class="fa-solid fa-hand-holding-dollar"></i>
+                                            <span>Log Cash</span>
+                                        </button>
+                                    </div>
                                 @endif
                             </td>
                         </tr>

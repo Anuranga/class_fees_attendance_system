@@ -382,4 +382,82 @@ class DailyCashBookAndPaperMarksTest extends TestCase
             ->assertDontSee('Send WhatsApp Receipt')
             ->assertSee('No WhatsApp #');
     }
+
+    public function test_sinhala_payment_message_and_courteous_reminders_for_last_month_and_third_week(): void
+    {
+        $teacher = $this->createTeacher('sinhala-rem@test.lk');
+
+        $class = ClassRoom::create([
+            'teacher_id' => $teacher->id,
+            'name' => 'A/L Combined Maths',
+            'grade_level' => 'Grade 13',
+            'monthly_fee' => 4000,
+        ]);
+
+        $studentUnpaidLastMonth = $this->createStudent('ADM-REM-01', 'Chathura Silva', 'male');
+        $studentPaidLastMonth = $this->createStudent('ADM-REM-02', 'Sanduni Perera', 'female');
+
+        $this->enrollStudent($class, $studentUnpaidLastMonth, 'CM-001');
+        $this->enrollStudent($class, $studentPaidLastMonth, 'CM-002');
+
+        // Test on the 18th of the month (3rd week+)
+        Carbon::setTestNow(Carbon::create(2026, 12, 18, 10, 0, 0));
+
+        try {
+            // Sanduni paid last month (2026-11), but hasn't paid current month (2026-12) yet
+            $lastMonthPayment = Payment::create([
+                'class_id' => $class->id,
+                'student_id' => $studentPaidLastMonth->id,
+                'teacher_id' => $teacher->id,
+                'collected_by' => $teacher->id,
+                'payment_type' => 'monthly',
+                'amount' => 4000,
+                'payment_month' => '2026-11',
+                'paid_date' => '2026-11-10',
+                'receipt_no' => 'RCP-SIN-001',
+                'payment_method' => 'cash',
+            ]);
+
+            // 1. Verify payment confirmation WhatsApp message is in Sinhala
+            $paidMessage = $lastMonthPayment->whatsappMessage();
+            $this->assertStringContainsString('පන්ති ගාස්තු ගෙවීමේ රිසිට්පත', $paidMessage);
+            $this->assertStringContainsString('2026 නොවැම්බර්', $paidMessage);
+            $this->assertStringContainsString('Sanduni Perera', $paidMessage);
+            $this->assertStringContainsString('රු. 4,000.00', $paidMessage);
+
+            // 2. Verify Fee Index shows courteous reminders for BOTH:
+            //    - Chathura (unpaid last month AND 3rd week current month)
+            //    - Sanduni (paid last month, unpaid 3rd week current month)
+            $response = $this->actingAs($teacher)->get(route('teacher.fees.index', [
+                'class_id' => $class->id,
+                'month' => '2026-12',
+            ]));
+
+            $response->assertOk();
+            $response->assertSee('Courteous Fee Reminders (Sinhala WhatsApp)');
+            $response->assertSee('Chathura Silva');
+            $response->assertSee('Sanduni Perera');
+            $response->assertSee('Last Month Unpaid (2026 නොවැම්බර්)');
+            $response->assertSee('3rd Week+ Current Month (2026 දෙසැම්බර්)');
+            $response->assertViewHas('isThirdWeekOrLater', true);
+
+            // 3. Test on the 5th of the month (Week 1 - before 3rd week):
+            //    Sanduni (who paid last month) should NOT be in the reminder queue!
+            Carbon::setTestNow(Carbon::create(2026, 12, 5, 10, 0, 0));
+
+            $earlyMonthResponse = $this->actingAs($teacher)->get(route('teacher.fees.index', [
+                'class_id' => $class->id,
+                'month' => '2026-12',
+            ]));
+
+            $earlyMonthResponse->assertOk();
+            $earlyMonthResponse->assertViewHas('isThirdWeekOrLater', false);
+            $queue = $earlyMonthResponse->viewData('reminderQueue');
+            $this->assertCount(1, $queue);
+            $this->assertEquals($studentUnpaidLastMonth->id, $queue->first()->student->id);
+            $this->assertStringContainsString('පන්ති ගාස්තු පිළිබඳ කාරුණික සිහිකැඳවීමයි', $queue->first()->reminder_message);
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
 }
