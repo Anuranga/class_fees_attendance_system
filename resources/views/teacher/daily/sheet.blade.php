@@ -5,7 +5,44 @@
 @section('page-subtitle', 'Real-time daily attendance register and cash collections for ' . \Carbon\Carbon::parse($selectedDate)->format('l, F d, Y'))
 
 @section('content')
-<div class="space-y-6" x-data="{ activeTab: 'attendance', collectModalOpen: false, modalStudentId: '', modalClassId: '', modalStudentName: '', modalAmount: '' }">
+<div class="space-y-6" x-data="{
+    activeTab: 'attendance',
+    collectModalOpen: false,
+    modalStudentId: '',
+    modalClassId: '',
+    modalStudentName: '',
+    modalAmount: '',
+    modalPaymentMonth: '{{ \Carbon\Carbon::now()->format('Y-m') }}',
+    modalDueMonths: [],
+    modalLoadingDue: false,
+    async checkModalDueMonths() {
+        if (!this.modalClassId || !this.modalStudentId) {
+            this.modalDueMonths = [];
+            return;
+        }
+        this.modalLoadingDue = true;
+        try {
+            const params = new URLSearchParams({
+                class_id: this.modalClassId,
+                student_id: this.modalStudentId,
+                month: this.modalPaymentMonth
+            });
+            const res = await fetch('{{ route('teacher.fees.due-months') }}?' + params.toString(), {
+                headers: { 'Accept': 'application/json' }
+            });
+            if (res.ok) {
+                const data = await res.json();
+                this.modalDueMonths = data.due_months || [];
+            } else {
+                this.modalDueMonths = [];
+            }
+        } catch (e) {
+            this.modalDueMonths = [];
+        } finally {
+            this.modalLoadingDue = false;
+        }
+    }
+}">
 
     <!-- Top Filter Bar -->
     <div class="rounded-2xl bg-white border border-slate-200/80 p-5 shadow-xs">
@@ -324,8 +361,8 @@
                                         @endforeach
                                     @else
                                         <button type="button" 
-                                                @click="modalStudentId = '{{ $record->student_id }}'; modalClassId = '{{ $record->class_id }}'; modalStudentName = '{{ addslashes($record->student->full_name) }}'; modalAmount = '{{ $record->classRoom->monthly_fee }}'; collectModalOpen = true"
-                                                class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 transition-colors flex items-center gap-1">
+                                                @click="modalStudentId = '{{ $record->student_id }}'; modalClassId = '{{ $record->class_id }}'; modalStudentName = '{{ addslashes($record->student->full_name) }}'; modalAmount = '{{ $record->classRoom->monthly_fee }}'; modalPaymentMonth = '{{ \Carbon\Carbon::now()->format('Y-m') }}'; collectModalOpen = true; checkModalDueMonths()"
+                                                class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 transition-colors flex items-center gap-1 cursor-pointer">
                                             <i class="fa-solid fa-plus text-[10px]"></i>
                                             <span>Collect Fee</span>
                                         </button>
@@ -680,17 +717,54 @@
                     <input type="hidden" name="payment_type" :value="pType">
 
                     <!-- Month Picker (for Monthly Fee) -->
-                    <div x-show="pType === 'monthly'" class="space-y-1.5">
+                    <div x-show="pType === 'monthly'" class="space-y-2">
                         <label class="block text-xs font-bold text-slate-700">Select Billing Month (Current or Overdue)</label>
-                        <select name="payment_month" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold text-slate-800 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20">
+                        <select name="payment_month" x-model="modalPaymentMonth" @change="checkModalDueMonths()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold text-slate-800 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20">
                             @php
                                 $cMonth = \Carbon\Carbon::now();
                             @endphp
-                            <option value="{{ $cMonth->format('Y-m') }}" selected>{{ $cMonth->format('F Y') }} (Current Month)</option>
+                            <option value="{{ $cMonth->format('Y-m') }}">{{ $cMonth->format('F Y') }} (Current Month)</option>
                             <option value="{{ $cMonth->copy()->subMonth()->format('Y-m') }}">{{ $cMonth->copy()->subMonth()->format('F Y') }} (Last Month / Overdue)</option>
                             <option value="{{ $cMonth->copy()->subMonths(2)->format('Y-m') }}">{{ $cMonth->copy()->subMonths(2)->format('F Y') }}</option>
                             <option value="{{ $cMonth->copy()->subMonths(3)->format('Y-m') }}">{{ $cMonth->copy()->subMonths(3)->format('F Y') }}</option>
+                            <option value="{{ $cMonth->copy()->subMonths(4)->format('Y-m') }}">{{ $cMonth->copy()->subMonths(4)->format('F Y') }}</option>
+                            <option value="{{ $cMonth->copy()->subMonths(5)->format('Y-m') }}">{{ $cMonth->copy()->subMonths(5)->format('F Y') }}</option>
                         </select>
+
+                        <!-- Due / Missing Previous Months Alert -->
+                        <div x-show="modalLoadingDue" class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-500 flex items-center gap-2" style="display: none;">
+                            <i class="fa-solid fa-spinner fa-spin text-indigo-500"></i>
+                            <span>Checking missing past payments...</span>
+                        </div>
+
+                        <div x-show="!modalLoadingDue && modalDueMonths.length > 0" class="p-3 rounded-xl bg-amber-50 border border-amber-300/80 space-y-2" style="display: none;">
+                            <p class="text-[11px] font-extrabold text-amber-950 flex items-center gap-1.5">
+                                <i class="fa-solid fa-triangle-exclamation text-amber-600"></i>
+                                <span>Missing Payments (<span x-text="modalDueMonths.length"></span> due month(s))</span>
+                            </p>
+                            <div class="space-y-1.5 max-h-36 overflow-y-auto">
+                                <template x-for="due in modalDueMonths" :key="due.month">
+                                    <div class="flex flex-wrap items-center justify-between gap-1.5 bg-white rounded-lg px-2.5 py-1.5 border border-amber-200 text-[11px]">
+                                        <div>
+                                            <span class="font-bold text-slate-900" x-text="due.label"></span>
+                                            <span class="ml-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold"
+                                                  :class="due.attended_days > 0 ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-500'"
+                                                  x-text="due.attended_days + 'd att.'"></span>
+                                        </div>
+                                        <div class="flex items-center gap-1">
+                                            <a :href="due.attendance_url" target="_blank"
+                                               class="px-2 py-0.5 rounded bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-bold text-[10px]">
+                                                Attendance
+                                            </a>
+                                            <button type="button" @click="modalPaymentMonth = due.month; checkModalDueMonths()"
+                                                    class="px-2 py-0.5 rounded bg-amber-500 hover:bg-amber-600 text-white font-bold text-[10px] cursor-pointer">
+                                                Pay
+                                            </button>
+                                        </div>
+                                    </div>
+                                </template>
+                            </div>
+                        </div>
                     </div>
 
                     <div x-show="pType === 'daily'" class="text-xs text-slate-500 bg-slate-50 p-2.5 rounded-xl border border-slate-200">

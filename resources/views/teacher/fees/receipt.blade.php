@@ -45,6 +45,51 @@
         </div>
     </div>
 
+    <!-- Missing / Due Previous Months Alert (Hidden during Print) -->
+    @if(!empty($missingMonths))
+        <div class="no-print rounded-2xl bg-amber-50 border border-amber-300/80 p-5 shadow-xs space-y-3">
+            <div class="flex items-start gap-3">
+                <div class="w-10 h-10 rounded-xl bg-amber-100 border border-amber-200 text-amber-700 flex items-center justify-center text-lg shrink-0">
+                    <i class="fa-solid fa-triangle-exclamation"></i>
+                </div>
+                <div class="flex-1">
+                    <h3 class="text-sm font-extrabold text-amber-950">
+                        Missing Previous Payments Detected ({{ count($missingMonths) }} Due Month{{ count($missingMonths) > 1 ? 's' : '' }})
+                    </h3>
+                    <p class="text-xs text-amber-800 mt-0.5">
+                        <strong>{{ $payment->student->full_name }}</strong> has unpaid past month(s) prior to {{ \Carbon\Carbon::createFromFormat('Y-m', $payment->payment_month)->format('F Y') }}. Inspect attendance below to make arrangements or collect arrears:
+                    </p>
+                </div>
+            </div>
+
+            <div class="space-y-2">
+                @foreach($missingMonths as $due)
+                    <div class="flex flex-wrap items-center justify-between gap-2 bg-white rounded-xl px-4 py-2.5 border border-amber-200 text-xs">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span class="font-extrabold text-slate-900">{{ $due['label'] }}</span>
+                            <span class="text-[11px] text-slate-400">({{ $due['sinhala_label'] }})</span>
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold {{ $due['attended_days'] > 0 ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-500' }}">
+                                {{ $due['attended_days'] > 0 ? "Attended {$due['attended_days']} day(s)" : '0 days attended' }}
+                            </span>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <a href="{{ $due['attendance_url'] }}" target="_blank"
+                               class="px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-bold text-xs inline-flex items-center gap-1.5 transition-colors">
+                                <i class="fa-regular fa-calendar-days"></i>
+                                <span>View Attendance</span>
+                            </a>
+                            <a href="{{ route('teacher.fees.index', ['class_id' => $payment->class_id, 'month' => $due['month'], 'status' => 'pending']) }}"
+                               class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs inline-flex items-center gap-1.5 transition-colors">
+                                <i class="fa-solid fa-hand-holding-dollar"></i>
+                                <span>Collect Due</span>
+                            </a>
+                        </div>
+                    </div>
+                @endforeach
+            </div>
+        </div>
+    @endif
+
     <!-- Official Printable Receipt Card -->
     <div class="receipt-print-area bg-white border border-slate-200/90 rounded-2xl p-8 sm:p-10 shadow-lg relative overflow-hidden">
         

@@ -82,6 +82,7 @@ Route::middleware(['auth', 'role:teacher'])->prefix('teacher')->name('teacher.')
 
     // Fee Management & Cash Collections
     Route::get('/fees', [TeacherFeeController::class, 'index'])->name('fees.index');
+    Route::get('/fees/due-months', [TeacherFeeController::class, 'dueMonths'])->name('fees.due-months');
     Route::post('/fees/collect', [TeacherFeeController::class, 'collect'])->name('fees.collect');
     Route::get('/fees/receipt/{payment}', [TeacherFeeController::class, 'receipt'])->name('fees.receipt');
     Route::delete('/fees/{payment}', [TeacherFeeController::class, 'destroy'])->name('fees.destroy');

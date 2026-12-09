@@ -460,4 +460,92 @@ class DailyCashBookAndPaperMarksTest extends TestCase
             Carbon::setTestNow();
         }
     }
+
+    public function test_due_months_endpoint_and_receipt_display_missing_months_with_attendance_links(): void
+    {
+        $teacher = $this->createTeacher('due-check@test.lk');
+
+        $class = ClassRoom::create([
+            'teacher_id' => $teacher->id,
+            'name' => 'O/L Science',
+            'grade_level' => 'Grade 11',
+            'monthly_fee' => 2500,
+        ]);
+
+        $student = $this->createStudent('ADM-DUE-01', 'Ravindu Jayasinghe', 'male');
+        $enrollment = $this->enrollStudent($class, $student, 'SCI-001');
+        // Backdate enrollment to September 2026
+        $enrollment->forceFill(['created_at' => Carbon::create(2026, 9, 2, 9, 0, 0)])->save();
+
+        // Student attended 2 days in October 2026, 0 days in November 2026
+        Attendance::create([
+            'class_id' => $class->id,
+            'student_id' => $student->id,
+            'date' => '2026-10-05',
+            'check_in_time' => '08:00:00',
+            'status' => 'present',
+            'marked_by' => $teacher->id,
+        ]);
+        Attendance::create([
+            'class_id' => $class->id,
+            'student_id' => $student->id,
+            'date' => '2026-10-12',
+            'check_in_time' => '08:05:00',
+            'status' => 'late',
+            'marked_by' => $teacher->id,
+        ]);
+
+        // Paid September 2026 and December 2026 (skipped Oct & Nov)
+        Payment::create([
+            'class_id' => $class->id,
+            'student_id' => $student->id,
+            'teacher_id' => $teacher->id,
+            'collected_by' => $teacher->id,
+            'payment_type' => 'monthly',
+            'amount' => 2500,
+            'payment_month' => '2026-09',
+            'paid_date' => '2026-09-05',
+            'receipt_no' => 'RCP-DUE-001',
+            'payment_method' => 'cash',
+        ]);
+
+        $decPayment = Payment::create([
+            'class_id' => $class->id,
+            'student_id' => $student->id,
+            'teacher_id' => $teacher->id,
+            'collected_by' => $teacher->id,
+            'payment_type' => 'monthly',
+            'amount' => 2500,
+            'payment_month' => '2026-12',
+            'paid_date' => '2026-12-09',
+            'receipt_no' => 'RCP-DUE-002',
+            'payment_method' => 'cash',
+        ]);
+
+        // 1. Verify live JSON endpoint returns October (2 days) & November (0 days)
+        $jsonResponse = $this->actingAs($teacher)->getJson(route('teacher.fees.due-months', [
+            'class_id' => $class->id,
+            'student_id' => $student->id,
+            'month' => '2026-12',
+        ]));
+
+        $jsonResponse->assertOk()
+            ->assertJsonPath('count', 2)
+            ->assertJsonPath('total_due_amount', 5000)
+            ->assertJsonPath('due_months.0.month', '2026-10')
+            ->assertJsonPath('due_months.0.attended_days', 2)
+            ->assertJsonPath('due_months.1.month', '2026-11')
+            ->assertJsonPath('due_months.1.attended_days', 0);
+
+        // 2. Verify Receipt page displays missing months with View Attendance links
+        $receiptResponse = $this->actingAs($teacher)->get(route('teacher.fees.receipt', $decPayment));
+        $receiptResponse->assertOk()
+            ->assertSee('Missing Previous Payments Detected (2 Due Months)')
+            ->assertSee('October 2026')
+            ->assertSee('Attended 2 day(s)')
+            ->assertSee('November 2026')
+            ->assertSee('0 days attended')
+            ->assertSee('View Attendance')
+            ->assertSee(route('teacher.classes.students.attendance', [$class, $student, 'month' => '2026-10']), false);
+    }
 }

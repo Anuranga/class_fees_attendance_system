@@ -8,6 +8,7 @@ use App\Models\ClassStudent;
 use App\Models\Payment;
 use App\Models\Student;
 use Carbon\Carbon;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -286,11 +287,47 @@ class FeeController extends Controller
 
         $messageText = $payment->whatsappMessage();
         $whatsAppUrl = $payment->whatsappUrl();
+        $missingMonths = Payment::missingMonthsWithAttendance(
+            $payment->class_id,
+            $payment->student_id,
+            $payment->payment_month
+        );
 
         return view('teacher.fees.receipt', [
             'payment' => $payment,
             'whatsAppUrl' => $whatsAppUrl,
             'messageText' => $messageText,
+            'missingMonths' => $missingMonths,
+        ]);
+    }
+
+    /**
+     * AJAX endpoint returning missing/due past months and attendance counts for a student in a class.
+     */
+    public function dueMonths(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'class_id' => ['required', 'exists:classes,id'],
+            'student_id' => ['required', 'exists:students,id'],
+            'month' => ['nullable', 'regex:/^\d{4}-(0[1-9]|1[0-2])$/'],
+        ]);
+
+        $class = ClassRoom::findOrFail($validated['class_id']);
+        if (! Auth::user()->canAccessClass($class)) {
+            abort(403, 'Unauthorized.');
+        }
+
+        $dueMonths = Payment::missingMonthsWithAttendance(
+            (int) $validated['class_id'],
+            (int) $validated['student_id'],
+            $validated['month'] ?? null
+        );
+
+        return response()->json([
+            'due_months' => $dueMonths,
+            'count' => count($dueMonths),
+            'monthly_fee' => (float) $class->monthly_fee,
+            'total_due_amount' => round((float) $class->monthly_fee * count($dueMonths), 2),
         ]);
     }
 

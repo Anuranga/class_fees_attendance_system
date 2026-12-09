@@ -210,4 +210,88 @@ class Payment extends Model
 
         return "https://wa.me/{$phone}?text=".rawurlencode($message);
     }
+
+    /**
+     * Find past unpaid (due/missing) monthly fee months for a student in a class,
+     * along with how many days the student attended in each due month and a direct
+     * link to inspect that month's attendance calendar.
+     *
+     * @return array<int, array{month: string, label: string, sinhala_label: string, attended_days: int, attendance_url: string}>
+     */
+    public static function missingMonthsWithAttendance(int $classId, int $studentId, ?string $beforeMonth = null): array
+    {
+        $class = ClassRoom::find($classId);
+        if (! $class || $class->isDailyFee()) {
+            return [];
+        }
+
+        $enrollment = ClassStudent::where('class_id', $classId)
+            ->where('student_id', $studentId)
+            ->first();
+
+        if (! $enrollment) {
+            return [];
+        }
+
+        try {
+            $beforeCarbon = $beforeMonth
+                ? Carbon::createFromFormat('Y-m', $beforeMonth)->startOfMonth()
+                : Carbon::now()->startOfMonth();
+        } catch (\Throwable) {
+            $beforeCarbon = Carbon::now()->startOfMonth();
+        }
+
+        // Pull attendance dates once to count attended days per month and find earliest attendance month
+        $attendanceDates = Attendance::where('class_id', $classId)
+            ->where('student_id', $studentId)
+            ->whereIn('status', ['present', 'late'])
+            ->pluck('date')
+            ->map(fn ($d): string => Carbon::parse($d)->format('Y-m'));
+
+        $attendedCountsByMonth = $attendanceDates->countBy();
+
+        $enrollmentMonth = ($enrollment->created_at ? Carbon::parse($enrollment->created_at) : Carbon::now())->startOfMonth();
+        $earliestAttendanceMonth = $attendanceDates->isNotEmpty()
+            ? Carbon::createFromFormat('Y-m', $attendanceDates->min())->startOfMonth()
+            : $enrollmentMonth->copy();
+
+        $startMonth = $earliestAttendanceMonth->lt($enrollmentMonth) ? $earliestAttendanceMonth : $enrollmentMonth;
+        $twelveMonthsAgo = $beforeCarbon->copy()->subMonths(12);
+        if ($startMonth->lt($twelveMonthsAgo)) {
+            $startMonth = $twelveMonthsAgo;
+        }
+
+        if ($startMonth->gte($beforeCarbon)) {
+            return [];
+        }
+
+        $paidMonths = self::where('class_id', $classId)
+            ->where('student_id', $studentId)
+            ->where('payment_type', 'monthly')
+            ->pluck('payment_month')
+            ->flip();
+
+        $dueMonths = [];
+        $cursor = $startMonth->copy();
+
+        while ($cursor->lt($beforeCarbon)) {
+            $monthKey = $cursor->format('Y-m');
+            if (! $paidMonths->has($monthKey)) {
+                $dueMonths[] = [
+                    'month' => $monthKey,
+                    'label' => $cursor->format('F Y'),
+                    'sinhala_label' => self::sinhalaMonthLabel($monthKey),
+                    'attended_days' => (int) ($attendedCountsByMonth->get($monthKey, 0)),
+                    'attendance_url' => route('teacher.classes.students.attendance', [
+                        'class' => $classId,
+                        'student' => $studentId,
+                        'month' => $monthKey,
+                    ]),
+                ];
+            }
+            $cursor->addMonth();
+        }
+
+        return $dueMonths;
+    }
 }

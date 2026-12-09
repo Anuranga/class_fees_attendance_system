@@ -5,7 +5,50 @@
 @section('page-subtitle', 'Track student fee statuses, record cash collections, and issue instant receipts')
 
 @section('content')
-<div class="space-y-6" x-data="{ collectModal: false, selectedStudentId: '', selectedClassId: '{{ $selectedClassId ?: ($classes->first()?->id ?? '') }}', selectedAmount: '{{ $classes->first()?->monthly_fee ?? 0 }}' }">
+<div class="space-y-6" x-data="{
+    collectModal: false,
+    selectedStudentId: '',
+    selectedClassId: '{{ $selectedClassId ?: ($classes->first()?->id ?? '') }}',
+    selectedAmount: '{{ $classes->first()?->monthly_fee ?? 0 }}',
+    paymentMonth: '{{ $selectedMonth }}',
+    dueMonths: [],
+    loadingDue: false,
+    async checkDueMonths() {
+        if (!this.selectedClassId || !this.selectedStudentId) {
+            this.dueMonths = [];
+            return;
+        }
+        this.loadingDue = true;
+        try {
+            const params = new URLSearchParams({
+                class_id: this.selectedClassId,
+                student_id: this.selectedStudentId,
+                month: this.paymentMonth || '{{ $selectedMonth }}'
+            });
+            const res = await fetch('{{ route('teacher.fees.due-months') }}?' + params.toString(), {
+                headers: { 'Accept': 'application/json' }
+            });
+            if (res.ok) {
+                const data = await res.json();
+                this.dueMonths = data.due_months || [];
+            } else {
+                this.dueMonths = [];
+            }
+        } catch (e) {
+            this.dueMonths = [];
+        } finally {
+            this.loadingDue = false;
+        }
+    },
+    openCollect(classId, studentId, amount) {
+        this.selectedClassId = String(classId);
+        this.selectedStudentId = String(studentId);
+        this.selectedAmount = amount;
+        this.paymentMonth = '{{ $selectedMonth }}';
+        this.collectModal = true;
+        this.checkDueMonths();
+    }
+}">
 
     <!-- Top Filter & Action Bar -->
     <div class="rounded-2xl bg-white border border-slate-200/80 p-6 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-6">
@@ -304,7 +347,7 @@
                                                 <span>Remind</span>
                                             </a>
                                         @endif
-                                        <button @click="collectModal = true; selectedClassId = '{{ $record->class->id }}'; selectedStudentId = '{{ $record->student->id }}'; selectedAmount = '{{ $record->monthly_fee }}'"
+                                        <button @click="openCollect('{{ $record->class->id }}', '{{ $record->student->id }}', '{{ $record->monthly_fee }}')"
                                                 class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-xs transition-colors inline-flex items-center gap-1 cursor-pointer">
                                             <i class="fa-solid fa-hand-holding-dollar"></i>
                                             <span>Log Cash</span>
@@ -356,7 +399,7 @@
                 <!-- Select Class -->
                 <div>
                     <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Academic Class *</label>
-                    <select name="class_id" x-model="selectedClassId" required
+                    <select name="class_id" x-model="selectedClassId" @change="checkDueMonths()" required
                             class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 text-slate-800 text-sm">
                         @foreach($classes as $c)
                             <option value="{{ $c->id }}" data-fee="{{ $c->monthly_fee }}">
@@ -369,7 +412,7 @@
                 <!-- Select Student -->
                 <div>
                     <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Select Enrolled Student *</label>
-                    <select name="student_id" x-model="selectedStudentId" required
+                    <select name="student_id" x-model="selectedStudentId" @change="checkDueMonths()" required
                             class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 text-slate-800 text-sm">
                         <option value="">-- Choose Student --</option>
                         @foreach($enrollments as $enr)
@@ -380,11 +423,57 @@
                     </select>
                 </div>
 
+                <!-- Missing / Due Previous Months Alert (Live Check with Attendance Links) -->
+                <div x-show="loadingDue" class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-500 flex items-center gap-2" style="display: none;">
+                    <i class="fa-solid fa-spinner fa-spin text-indigo-500"></i>
+                    <span>Checking previous months for missing payments...</span>
+                </div>
+
+                <div x-show="!loadingDue && dueMonths.length > 0"
+                     class="p-3.5 rounded-xl bg-amber-50 border border-amber-300/80 space-y-2.5"
+                     style="display: none;">
+                    <div class="flex items-start gap-2.5">
+                        <i class="fa-solid fa-triangle-exclamation text-amber-600 text-sm mt-0.5 shrink-0"></i>
+                        <div class="text-xs text-amber-950">
+                            <p class="font-extrabold">Missing / Due Previous Payments (<span x-text="dueMonths.length"></span> month(s))</p>
+                            <p class="text-[11px] text-amber-800 mt-0.5">Review attendance for each due month to make arrangements or select a due month to collect first:</p>
+                        </div>
+                    </div>
+
+                    <div class="space-y-1.5 max-h-40 overflow-y-auto pr-1">
+                        <template x-for="due in dueMonths" :key="due.month">
+                            <div class="flex flex-wrap items-center justify-between gap-2 bg-white rounded-lg px-3 py-2 border border-amber-200 text-xs">
+                                <div>
+                                    <span class="font-bold text-slate-900" x-text="due.label"></span>
+                                    <span class="ml-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold"
+                                          :class="due.attended_days > 0 ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-500'"
+                                          x-text="due.attended_days > 0 ? ('Attended ' + due.attended_days + ' day(s)') : '0 days attended'">
+                                    </span>
+                                </div>
+                                <div class="flex items-center gap-1.5">
+                                    <a :href="due.attendance_url" target="_blank"
+                                       class="px-2 py-1 rounded-md bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-bold text-[11px] inline-flex items-center gap-1 transition-colors"
+                                       title="View student's attendance calendar for this month">
+                                        <i class="fa-regular fa-calendar-days"></i>
+                                        <span>View Attendance</span>
+                                    </a>
+                                    <button type="button"
+                                            @click="paymentMonth = due.month; checkDueMonths()"
+                                            class="px-2 py-1 rounded-md bg-amber-500 hover:bg-amber-600 text-white font-bold text-[11px] transition-colors cursor-pointer"
+                                            title="Switch billing month to pay this due month">
+                                        Pay This
+                                    </button>
+                                </div>
+                            </div>
+                        </template>
+                    </div>
+                </div>
+
                 <!-- Billing Month (YYYY-MM) -->
                 <div class="grid grid-cols-2 gap-4">
                     <div>
                         <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Billing Month (YYYY-MM) *</label>
-                        <input type="month" name="payment_month" value="{{ $selectedMonth }}" required
+                        <input type="month" name="payment_month" x-model="paymentMonth" @change="checkDueMonths()" required
                                class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 text-slate-800 text-sm">
                     </div>
 
