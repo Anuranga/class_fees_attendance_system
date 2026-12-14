@@ -215,7 +215,7 @@ class ClassController extends Controller
             }
 
             $student = Student::create([
-                'admission_number' => (! empty($validated['admission_number'])) ? $validated['admission_number'] : Student::generateAdmissionNumber(),
+                'admission_number' => (! empty($validated['admission_number'])) ? trim($validated['admission_number']) : Student::generateAdmissionNumber($class->teacher_id),
                 'full_name' => $validated['full_name'],
                 'gender' => $validated['gender'] ?? 'male',
                 'photo_path' => $photoPath,

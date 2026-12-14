@@ -53,9 +53,32 @@ class ClassStudent extends Model
             ->exists();
     }
 
-    public static function generateUid(int $classId, int $studentId): string
+    /**
+     * Generate a per-class sequential UID starting from 0001 (e.g., CLS-15-STD-0001, CLS-15-STD-0002).
+     * Globally unique per class and collision-safe even after student removals.
+     */
+    public static function generateUid(int $classId, ?int $studentId = null): string
     {
-        return 'CLS-'.$classId.'-STD-'.str_pad($studentId, 4, '0', STR_PAD_LEFT);
+        $prefix = 'CLS-'.$classId.'-STD-';
+
+        $existingUids = static::where('class_id', $classId)
+            ->pluck('student_class_uid');
+
+        $maxSeq = 0;
+        foreach ($existingUids as $uid) {
+            if (preg_match('/^CLS-'.$classId.'-STD-(\d+)$/', (string) $uid, $matches)) {
+                $maxSeq = max($maxSeq, (int) $matches[1]);
+            }
+        }
+
+        $nextSeq = max($maxSeq, $existingUids->count()) + 1;
+
+        do {
+            $candidate = $prefix.str_pad((string) $nextSeq, 4, '0', STR_PAD_LEFT);
+            $nextSeq++;
+        } while (static::where('student_class_uid', $candidate)->exists());
+
+        return $candidate;
     }
 
     public static function generateQrToken(): string

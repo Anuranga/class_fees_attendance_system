@@ -82,9 +82,9 @@ class PublicRegistrationController extends Controller
         }
 
         if (! $student) {
-            // Create new student
+            // Create new student (registration number starts at 0001 per teacher)
             $student = Student::create([
-                'admission_number' => $admissionNumber ?: Student::generateAdmissionNumber(),
+                'admission_number' => $admissionNumber ?: Student::generateAdmissionNumber($classRoom->teacher_id),
                 'full_name' => $validated['full_name'],
                 'gender' => $gender,
                 'photo_path' => $photoPath,

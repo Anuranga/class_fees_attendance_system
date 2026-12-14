@@ -548,4 +548,69 @@ class DailyCashBookAndPaperMarksTest extends TestCase
             ->assertSee('View Attendance')
             ->assertSee(route('teacher.classes.students.attendance', [$class, $student, 'month' => '2026-10']), false);
     }
+
+    public function test_new_teacher_student_registration_numbers_and_class_uids_start_from_0001(): void
+    {
+        // Existing teacher already has students in the portal
+        $existingTeacher = $this->createTeacher('existing-t@test.lk');
+        $existingClass = ClassRoom::create([
+            'teacher_id' => $existingTeacher->id,
+            'name' => 'Existing Physics',
+            'grade_level' => 'Grade 13',
+            'monthly_fee' => 3000,
+        ]);
+
+        for ($i = 1; $i <= 5; $i++) {
+            $s = $this->createStudent('ADM-9000'.$i, 'Existing Student '.$i);
+            $this->enrollStudent($existingClass, $s, 'CLS-'.$existingClass->id.'-STD-000'.$i);
+        }
+
+        // Brand new Teacher Saman registers and creates 2 classes
+        $saman = $this->createTeacher('saman@test.lk');
+        $samanClass1 = ClassRoom::create([
+            'teacher_id' => $saman->id,
+            'name' => 'Saman O/L Maths',
+            'grade_level' => 'Grade 11',
+            'monthly_fee' => 2000,
+        ]);
+        $samanClass2 = ClassRoom::create([
+            'teacher_id' => $saman->id,
+            'name' => 'Saman A/L Maths',
+            'grade_level' => 'Grade 12',
+            'monthly_fee' => 3000,
+        ]);
+
+        // Saman manually adds Student 1 in Class 1
+        $this->actingAs($saman)->post(route('teacher.classes.students.manual', $samanClass1), [
+            'mode' => 'new',
+            'full_name' => 'Saman Student One',
+            'gender' => 'male',
+            'contact_number' => '0775000001',
+            'guardian_name' => 'Parent One',
+            'guardian_phone' => '0775000011',
+        ])->assertRedirect();
+
+        // Student 2 self-registers via public join link in Saman's Class 2
+        $this->post(route('public.join.process', $samanClass2->registration_token), [
+            'full_name' => 'Saman Student Two',
+            'gender' => 'female',
+            'contact_number' => '0775000002',
+            'guardian_name' => 'Parent Two',
+            'guardian_phone' => '0775000022',
+        ])->assertRedirect();
+
+        $s1 = Student::where('full_name', 'Saman Student One')->firstOrFail();
+        $s2 = Student::where('full_name', 'Saman Student Two')->firstOrFail();
+
+        // Teacher Saman's student admission numbers start at 0001, 0002 (NOT 0006!)
+        $this->assertEquals('T'.$saman->id.'-0001', $s1->admission_number);
+        $this->assertEquals('T'.$saman->id.'-0002', $s2->admission_number);
+
+        // Each class's student_class_uid ALSO starts at 0001!
+        $e1 = ClassStudent::where('class_id', $samanClass1->id)->where('student_id', $s1->id)->firstOrFail();
+        $e2 = ClassStudent::where('class_id', $samanClass2->id)->where('student_id', $s2->id)->firstOrFail();
+
+        $this->assertEquals('CLS-'.$samanClass1->id.'-STD-0001', $e1->student_class_uid);
+        $this->assertEquals('CLS-'.$samanClass2->id.'-STD-0001', $e2->student_class_uid);
+    }
 }

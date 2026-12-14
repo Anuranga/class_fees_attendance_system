@@ -115,13 +115,50 @@ class Student extends Model
     }
 
     /**
-     * Generate next sequential admission number if not provided
+     * Generate next sequential student registration/admission number.
+     * When $teacherId is provided, numbering starts at 0001 for that specific teacher
+     * (e.g., T5-0001, T5-0002, ...) so every teacher's students start from 1 and remain globally unique.
      */
-    public static function generateAdmissionNumber(): string
+    public static function generateAdmissionNumber(?int $teacherId = null): string
     {
+        if ($teacherId !== null) {
+            $prefix = 'T'.$teacherId.'-';
+
+            // Count highest existing sequence number for this teacher's prefix
+            $existingNumbers = static::where('admission_number', 'like', $prefix.'%')
+                ->pluck('admission_number');
+
+            $maxSeq = 0;
+            foreach ($existingNumbers as $num) {
+                if (preg_match('/^T'.$teacherId.'-(\d+)$/', (string) $num, $matches)) {
+                    $maxSeq = max($maxSeq, (int) $matches[1]);
+                }
+            }
+
+            // Also ensure sequence is at least the count of unique students enrolled in this teacher's classes
+            $teacherClassIds = ClassRoom::where('teacher_id', $teacherId)->pluck('id');
+            $teacherStudentCount = $teacherClassIds->isNotEmpty()
+                ? ClassStudent::whereIn('class_id', $teacherClassIds)->distinct('student_id')->count('student_id')
+                : 0;
+
+            $nextSeq = max($maxSeq, $teacherStudentCount) + 1;
+
+            do {
+                $candidate = $prefix.str_pad((string) $nextSeq, 4, '0', STR_PAD_LEFT);
+                $nextSeq++;
+            } while (static::where('admission_number', $candidate)->exists());
+
+            return $candidate;
+        }
+
         $last = static::orderBy('id', 'desc')->first();
         $nextId = $last ? ($last->id + 1) : 1;
 
-        return 'ADM-'.str_pad($nextId, 5, '0', STR_PAD_LEFT);
+        do {
+            $candidate = 'ADM-'.str_pad((string) $nextId, 5, '0', STR_PAD_LEFT);
+            $nextId++;
+        } while (static::where('admission_number', $candidate)->exists());
+
+        return $candidate;
     }
 }
