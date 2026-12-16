@@ -396,20 +396,28 @@
                                 </div>
 
                                 <div class="flex-1 min-w-0">
+                                    <!-- Camera Direct Input (opens mobile camera directly on Android & iOS) -->
+                                    <input type="file" id="photo_manual_camera" accept="image/*" capture="environment" class="sr-only"
+                                           @change="compressAndSetPhoto($event.target, 'photo_manual_base64', (url) => { photoPreview = url; })">
+                                    <!-- Gallery Picker Input -->
                                     <input type="file" name="photo" id="photo_manual" accept="image/*" class="sr-only"
                                            @change="compressAndSetPhoto($event.target, 'photo_manual_base64', (url) => { photoPreview = url; })">
                                     <input type="hidden" name="photo_base64" id="photo_manual_base64">
-                                    <div class="flex items-center gap-2">
-                                        <label for="photo_manual" class="px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold border border-indigo-200 cursor-pointer transition-colors flex items-center gap-1.5">
-                                            <i class="fa-solid fa-camera text-indigo-600"></i>
-                                            <span>Upload Photo</span>
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <label for="photo_manual_camera" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-xs cursor-pointer transition-colors flex items-center gap-1.5">
+                                            <i class="fa-solid fa-camera"></i>
+                                            <span>Take Photo</span>
                                         </label>
-                                        <button type="button" x-show="photoPreview" @click="photoPreview = null; document.getElementById('photo_manual').value = ''; document.getElementById('photo_manual_base64').value = '';" 
-                                                class="text-xs text-rose-600 hover:text-rose-800 font-semibold p-1">
+                                        <label for="photo_manual" class="px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold border border-indigo-200 cursor-pointer transition-colors flex items-center gap-1.5">
+                                            <i class="fa-solid fa-images text-indigo-600"></i>
+                                            <span>Gallery</span>
+                                        </label>
+                                        <button type="button" x-show="photoPreview" @click="photoPreview = null; document.getElementById('photo_manual').value = ''; document.getElementById('photo_manual_camera').value = ''; document.getElementById('photo_manual_base64').value = '';" 
+                                                class="text-xs text-rose-600 hover:text-rose-800 font-semibold p-1 cursor-pointer">
                                             <i class="fa-solid fa-trash-can"></i> Clear
                                         </button>
                                     </div>
-                                    <p class="text-[11px] text-slate-400 mt-1">Uploaded photos are automatically optimized for fast cloud storage and display.</p>
+                                    <p class="text-[11px] text-slate-400 mt-1">Take a live camera photo or pick from gallery — automatically converted & compressed to JPEG.</p>
                                 </div>
                             </div>
                         </div>
@@ -699,24 +707,8 @@ function compressAndSetPhoto(fileInput, base64InputId, previewCallback) {
             const base64Input = document.getElementById(base64InputId);
             if (base64Input) {
                 base64Input.value = dataUrl;
-            }
-
-            if (window.DataTransfer) {
-                canvas.toBlob(function(blob) {
-                    if (blob) {
-                        try {
-                            const compressedFile = new File([blob], 'student_photo.jpg', {
-                                type: 'image/jpeg',
-                                lastModified: Date.now()
-                            });
-                            const dt = new DataTransfer();
-                            dt.items.add(compressedFile);
-                            fileInput.files = dt.files;
-                        } catch (err) {
-                            console.warn('DataTransfer update failed:', err);
-                        }
-                    }
-                }, 'image/jpeg', 0.85);
+                // Clear raw file input so large or HEIC/AVIF phone images aren't rejected by server MIME validation
+                fileInput.value = '';
             }
         };
         img.src = e.target.result;

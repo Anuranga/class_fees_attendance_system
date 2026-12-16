@@ -131,20 +131,28 @@
                         </div>
 
                         <div class="flex-1 min-w-0">
+                            <!-- Camera Direct Input (opens mobile camera directly on Android & iOS) -->
+                            <input type="file" id="photo_public_camera" accept="image/*" capture="user" class="sr-only"
+                                   @change="compressAndSetPhoto($event.target, 'photo_public_base64', (url) => { photoPreview = url; })">
+                            <!-- Gallery Picker Input -->
                             <input type="file" name="photo" id="photo_public" accept="image/*" class="sr-only"
                                    @change="compressAndSetPhoto($event.target, 'photo_public_base64', (url) => { photoPreview = url; })">
                             <input type="hidden" name="photo_base64" id="photo_public_base64">
-                            <div class="flex items-center gap-2">
-                                <label for="photo_public" class="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow cursor-pointer transition-all flex items-center gap-1.5">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <label for="photo_public_camera" class="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow cursor-pointer transition-all flex items-center gap-1.5">
                                     <i class="fa-solid fa-camera"></i>
-                                    <span>Take Selfie / Upload Photo</span>
+                                    <span>Take Photo</span>
                                 </label>
-                                <button type="button" x-show="photoPreview" @click="photoPreview = null; document.getElementById('photo_public').value = ''; document.getElementById('photo_public_base64').value = '';" 
-                                        class="text-xs text-rose-400 hover:text-rose-300 font-semibold p-1">
+                                <label for="photo_public" class="px-3.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold border border-slate-600 cursor-pointer transition-all flex items-center gap-1.5">
+                                    <i class="fa-solid fa-images text-indigo-400"></i>
+                                    <span>Gallery</span>
+                                </label>
+                                <button type="button" x-show="photoPreview" @click="photoPreview = null; document.getElementById('photo_public').value = ''; document.getElementById('photo_public_camera').value = ''; document.getElementById('photo_public_base64').value = '';" 
+                                        class="text-xs text-rose-400 hover:text-rose-300 font-semibold p-1 cursor-pointer">
                                     <i class="fa-solid fa-trash-can"></i> Remove
                                 </button>
                             </div>
-                            <p class="text-[11px] text-slate-400 mt-1">Camera selfies are automatically optimized for instant upload and fast pass display.</p>
+                            <p class="text-[11px] text-slate-400 mt-1">Take a live camera photo or choose from gallery — automatically converted & optimized for your ID pass.</p>
                         </div>
                     </div>
                     @error('photo')
@@ -254,24 +262,8 @@ function compressAndSetPhoto(fileInput, base64InputId, previewCallback) {
             const base64Input = document.getElementById(base64InputId);
             if (base64Input) {
                 base64Input.value = dataUrl;
-            }
-
-            if (window.DataTransfer) {
-                canvas.toBlob(function(blob) {
-                    if (blob) {
-                        try {
-                            const compressedFile = new File([blob], 'student_photo.jpg', {
-                                type: 'image/jpeg',
-                                lastModified: Date.now()
-                            });
-                            const dt = new DataTransfer();
-                            dt.items.add(compressedFile);
-                            fileInput.files = dt.files;
-                        } catch (err) {
-                            console.warn('DataTransfer update failed:', err);
-                        }
-                    }
-                }, 'image/jpeg', 0.85);
+                // Clear raw file input so large or HEIC/AVIF phone images aren't rejected by server MIME validation
+                fileInput.value = '';
             }
         };
         img.src = e.target.result;

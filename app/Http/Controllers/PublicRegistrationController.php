@@ -35,10 +35,12 @@ class PublicRegistrationController extends Controller
             return back()->with('error', 'Registration for this class is currently closed by the instructor.');
         }
 
+        $hasBase64Photo = $request->filled('photo_base64') && str_starts_with((string) $request->input('photo_base64'), 'data:image/');
+
         $validated = $request->validate([
             'full_name' => ['required', 'string', 'max:255'],
             'gender' => ['nullable', 'string', 'in:male,female'],
-            'photo' => ['nullable', 'image', 'mimes:jpeg,png,jpg,webp', 'max:10240'],
+            'photo' => $hasBase64Photo ? ['nullable'] : ['nullable', 'image', 'mimes:jpeg,png,jpg,webp,gif,heic,heif,avif', 'max:10240'],
             'photo_base64' => ['nullable', 'string'],
             'contact_number' => ['required', 'string', 'max:30'],
             'guardian_name' => ['required', 'string', 'max:255'],
@@ -47,9 +49,7 @@ class PublicRegistrationController extends Controller
         ]);
 
         $photoPath = null;
-        if ($request->hasFile('photo') && $request->file('photo')->isValid()) {
-            $photoPath = $request->file('photo')->store('students', 'public');
-        } elseif ($request->filled('photo_base64') && str_starts_with((string) $request->input('photo_base64'), 'data:image/')) {
+        if ($hasBase64Photo) {
             $base64Data = (string) $request->input('photo_base64');
             if (preg_match('/^data:image\/(\w+);base64,/', $base64Data, $type)) {
                 $data = substr($base64Data, strpos($base64Data, ',') + 1);
@@ -61,6 +61,8 @@ class PublicRegistrationController extends Controller
                     $photoPath = $filename;
                 }
             }
+        } elseif ($request->hasFile('photo') && $request->file('photo')->isValid()) {
+            $photoPath = $request->file('photo')->store('students', 'public');
         } elseif ($request->hasFile('photo') && ! $request->file('photo')->isValid()) {
             return back()->withInput()->withErrors(['photo' => 'Photo upload failed: '.$request->file('photo')->getErrorMessage()]);
         }
