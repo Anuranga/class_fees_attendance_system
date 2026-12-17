@@ -161,7 +161,7 @@ class TeacherRegistrationAndApprovalTest extends TestCase
             'can_manage_uniforms' => '0',
         ]);
 
-        $response->assertSessionHas('error');
+        $response->assertForbidden();
         $otherTeacher->refresh();
         $this->assertTrue($otherTeacher->can_collect_fees); // Unchanged!
     }

@@ -30,23 +30,23 @@ Route::get('/', [HomeController::class, 'index'])->name('home');
 Route::get('/about-us', [HomeController::class, 'about'])->name('public.about');
 
 // Pre-School Online Admission Application (WhatsApp Shareable Form)
-Route::get('/apply/status', [ApplicationController::class, 'status'])->name('public.apply.status');
+Route::get('/apply/status', [ApplicationController::class, 'status'])->middleware('throttle:30,1')->name('public.apply.status');
 Route::get('/apply/success/{application_number}', [ApplicationController::class, 'success'])->name('public.apply.success');
 Route::get('/apply/{token?}', [ApplicationController::class, 'create'])->name('public.apply');
-Route::post('/apply/{token?}', [ApplicationController::class, 'store'])->name('public.apply.store');
+Route::post('/apply/{token?}', [ApplicationController::class, 'store'])->middleware('throttle:20,1')->name('public.apply.store');
 
 Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
-Route::post('/login', [AuthController::class, 'login'])->name('login.post');
+Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:10,1')->name('login.post');
 Route::get('/register', [AuthController::class, 'showRegister'])->name('register');
-Route::post('/register', [AuthController::class, 'register'])->name('register.post');
+Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:10,1')->name('register.post');
 Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
 // Public Self-Registration & ID Pass
 Route::get('/join/{registration_token}', [PublicRegistrationController::class, 'showJoinForm'])->name('public.join');
-Route::post('/join/{registration_token}', [PublicRegistrationController::class, 'processJoin'])->name('public.join.process');
+Route::post('/join/{registration_token}', [PublicRegistrationController::class, 'processJoin'])->middleware('throttle:20,1')->name('public.join.process');
 Route::get('/student/pass/{qr_token}', [PublicRegistrationController::class, 'showStudentPass'])->name('public.pass');
 Route::get('/teacher/pass/{qr_token}', [UniversalAttendanceController::class, 'showTeacherPass'])->name('public.teacher.pass');
-Route::get('/student/lookup', [PublicRegistrationController::class, 'lookup'])->name('public.lookup');
+Route::get('/student/lookup', [PublicRegistrationController::class, 'lookup'])->middleware('throttle:30,1')->name('public.lookup');
 
 // Central Universal QR Attendance Scanner (Single Kiosk for Students & Teachers)
 Route::middleware(['auth'])->group(function () {
@@ -54,15 +54,20 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/attendance/scan', [UniversalAttendanceController::class, 'scan'])->name('universal.attendance.scan.post');
 });
 
-// Direct / Fallback route for uploaded student photos (ensures images always display even if server symlink is missing)
+// Direct / Fallback route for uploaded student photos (strictly flat filename to prevent path traversal)
 Route::get('/storage/students/{filename}', function (string $filename) {
-    $path = 'students/'.$filename;
+    $safeName = basename($filename);
+    if ($safeName !== $filename || str_contains($safeName, '..')) {
+        abort(404);
+    }
+
+    $path = 'students/'.$safeName;
     if (Storage::disk('public')->exists($path)) {
         return Storage::disk('public')->response($path);
     }
 
     abort(404);
-})->where('filename', '.*')->name('storage.students');
+})->where('filename', '[A-Za-z0-9._-]+')->name('storage.students');
 
 /*
 |--------------------------------------------------------------------------

@@ -22,7 +22,7 @@
     </div>
 
     <!-- KPI Summary Cards -->
-    <div class="grid grid-cols-1 sm:grid-cols-4 gap-4">
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <div class="p-4 rounded-2xl bg-white border border-slate-200 shadow-xs flex items-center gap-3">
             <div class="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center text-lg shrink-0">
                 <i class="fa-solid fa-school"></i>
@@ -251,7 +251,7 @@
                            class="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:outline-none">
                 </div>
 
-                <div class="grid grid-cols-2 gap-3">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                         <label class="block text-xs font-bold text-slate-700 mb-1">Principal Name *</label>
                         <input type="text" name="name" required placeholder="e.g. Mrs. Sunethra Perera"
@@ -264,7 +264,7 @@
                     </div>
                 </div>
 
-                <div class="grid grid-cols-2 gap-3">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                         <label class="block text-xs font-bold text-slate-700 mb-1">Email Address (Login) *</label>
                         <input type="email" name="email" required placeholder="principal@school.lk"

@@ -55,12 +55,26 @@ class ApplicationManagementController extends Controller
     }
 
     /**
+     * Enforce strict tenant isolation so a Principal can only access their own pre-school's applications.
+     */
+    protected function authorizeApplication(Application $application): SchoolSetting
+    {
+        $school = SchoolSetting::get(Auth::user());
+
+        if (! Auth::user()->isSuperAdmin() && $application->school_setting_id && $application->school_setting_id !== $school->id) {
+            abort(403, 'Unauthorized access to another pre-school\'s admission application.');
+        }
+
+        return $school;
+    }
+
+    /**
      * Show single application details for Principal review.
      */
     public function show(Application $application): View
     {
+        $school = $this->authorizeApplication($application);
         $application->load(['assignedClass', 'student.classes', 'reviewer']);
-        $school = SchoolSetting::get();
         $classes = ClassRoom::where(function ($q) use ($school) {
             $q->where('school_setting_id', $school->id)
                 ->orWhere('teacher_id', Auth::id());
@@ -131,6 +145,8 @@ class ApplicationManagementController extends Controller
      */
     public function updateStatus(Request $request, Application $application): RedirectResponse
     {
+        $this->authorizeApplication($application);
+
         $validated = $request->validate([
             'status' => ['required', 'in:pending,interview_scheduled,approved,rejected'],
             'admin_notes' => ['nullable', 'string', 'max:1000'],
@@ -151,6 +167,8 @@ class ApplicationManagementController extends Controller
      */
     public function enroll(Request $request, Application $application): RedirectResponse
     {
+        $school = $this->authorizeApplication($application);
+
         $validated = $request->validate([
             'class_id' => ['required', 'exists:classes,id'],
             'admission_number' => ['nullable', 'string', 'max:50', 'unique:students,admission_number'],
@@ -159,6 +177,9 @@ class ApplicationManagementController extends Controller
         ]);
 
         $classRoom = ClassRoom::findOrFail($validated['class_id']);
+        if (! Auth::user()->isSuperAdmin() && $classRoom->school_setting_id && $classRoom->school_setting_id !== $school->id) {
+            abort(403, 'Unauthorized. You can only enroll children into classes belonging to your pre-school.');
+        }
 
         // 1. Create or link Student record
         $student = $application->student;

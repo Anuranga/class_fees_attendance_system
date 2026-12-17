@@ -265,31 +265,31 @@
         <div class="flex-1 flex flex-col min-w-0 overflow-hidden bg-slate-50">
             
             <!-- Top Navbar -->
-            <header class="h-16 sm:h-20 bg-white/90 backdrop-blur-md border-b border-slate-200/80 sticky top-0 z-30 px-4 sm:px-6 flex items-center justify-between shadow-xs">
-                <div class="flex items-center gap-3 sm:gap-4 min-w-0">
-                    <button @click="sidebarOpen = true" class="lg:hidden text-slate-600 hover:text-slate-900 p-2 rounded-lg hover:bg-slate-100 shrink-0" aria-label="Open Navigation">
+            <header class="h-16 sm:h-20 bg-white/95 backdrop-blur-md border-b border-slate-200/80 sticky top-0 z-30 px-3.5 sm:px-6 flex items-center justify-between gap-2 shadow-xs">
+                <div class="flex items-center gap-2.5 sm:gap-4 min-w-0">
+                    <button @click="sidebarOpen = true" class="lg:hidden text-slate-600 hover:text-slate-900 p-2 rounded-xl hover:bg-slate-100 shrink-0 cursor-pointer" aria-label="Open Navigation">
                         <i class="fa-solid fa-bars text-xl"></i>
                     </button>
                     <div class="min-w-0">
-                        <h1 class="text-base sm:text-xl font-bold text-slate-900 tracking-tight truncate">@yield('page-title', 'Dashboard')</h1>
+                        <h1 class="text-sm sm:text-xl font-bold text-slate-900 tracking-tight truncate">@yield('page-title', 'Dashboard')</h1>
                         <p class="text-[11px] sm:text-xs text-slate-500 hidden sm:block truncate">@yield('page-subtitle', 'Academic & Financial Management System')</p>
                     </div>
                 </div>
 
-                <div class="flex items-center gap-3">
-                    <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
+                <div class="flex items-center gap-1.5 sm:gap-3 shrink-0">
+                    <span class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
                         <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
                         Live Session
                     </span>
 
-                    <a href="{{ route('home') }}" class="p-2 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition-colors" title="Home">
+                    <a href="{{ route('home') }}" class="w-9 h-9 flex items-center justify-center text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-xl transition-colors" title="Home">
                         <i class="fa-solid fa-house"></i>
                     </a>
 
-                    <!-- Theme Switcher Toggle (Light ☀️ / Dark 🌙) -->
+                    <!-- Theme Switcher Toggle (Light / Dark) -->
                     <button type="button" 
                             onclick="toggleAppTheme()" 
-                            class="p-2 text-slate-500 hover:text-slate-800 dark:hover:text-amber-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
+                            class="w-9 h-9 flex items-center justify-center text-slate-500 hover:text-slate-800 dark:hover:text-amber-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-colors cursor-pointer"
                             title="Toggle Light / Dark Theme"
                             aria-label="Toggle Theme">
                         <i class="fa-solid fa-sun hidden dark:block text-amber-400"></i>
@@ -299,7 +299,7 @@
             </header>
 
             <!-- Flash Alerts -->
-            <div class="px-6 pt-5">
+            <div class="px-3.5 sm:px-6 pt-4 sm:pt-5">
                 @if(session('success'))
                     <div x-data="{ show: true }" x-show="show" class="mb-4 rounded-xl p-4 bg-emerald-50 border border-emerald-200 text-emerald-900 flex items-start gap-3 shadow-sm">
                         <i class="fa-solid fa-circle-check text-emerald-600 text-lg mt-0.5"></i>
@@ -380,29 +380,34 @@
                             <span class="text-[10px] mt-0.5 font-semibold">Menu</span>
                         </button>
                     @elseif(Auth::user()->isAdmin())
-                        <!-- Admin Bottom Navigation -->
+                        <!-- Principal / Admin Bottom Navigation -->
                         <a href="{{ route('admin.dashboard') }}" 
                            class="flex flex-col items-center justify-center py-1 {{ request()->routeIs('admin.dashboard') ? 'text-indigo-600 font-bold' : 'text-slate-500 hover:text-slate-800' }}">
                             <i class="fa-solid fa-chart-pie text-lg"></i>
                             <span class="text-[10px] mt-0.5 font-semibold">Overview</span>
                         </a>
+                        <a href="{{ route('admin.applications.index') }}" 
+                           class="flex flex-col items-center justify-center py-1 {{ request()->routeIs('admin.applications.*') ? 'text-indigo-600 font-bold' : 'text-slate-500 hover:text-slate-800' }}">
+                            <i class="fa-solid fa-file-signature text-lg"></i>
+                            <span class="text-[10px] mt-0.5 font-semibold">Apps</span>
+                        </a>
+
+                        <!-- Center Elevated Gate QR Scan Button for Principal -->
+                        <div class="relative flex items-center justify-center -top-3">
+                            <a href="{{ route('universal.attendance.scan') }}" 
+                               class="w-12 h-12 rounded-full bg-gradient-to-tr from-emerald-600 to-teal-600 text-white flex items-center justify-center shadow-lg shadow-emerald-600/40 ring-4 ring-white active:scale-95 transition-transform"
+                               title="Central QR Scanner">
+                                <i class="fa-solid fa-qrcode text-lg"></i>
+                            </a>
+                        </div>
+
                         <a href="{{ route('admin.teachers.index') }}" 
                            class="flex flex-col items-center justify-center py-1 {{ request()->routeIs('admin.teachers.*') ? 'text-indigo-600 font-bold' : 'text-slate-500 hover:text-slate-800' }}">
                             <i class="fa-solid fa-chalkboard-user text-lg"></i>
                             <span class="text-[10px] mt-0.5 font-semibold">Teachers</span>
                         </a>
-                        <a href="{{ route('admin.payments.index') }}" 
-                           class="flex flex-col items-center justify-center py-1 {{ request()->routeIs('admin.payments.*') ? 'text-indigo-600 font-bold' : 'text-slate-500 hover:text-slate-800' }}">
-                            <i class="fa-solid fa-money-bill-wave text-lg"></i>
-                            <span class="text-[10px] mt-0.5 font-semibold">Payments</span>
-                        </a>
-                        <a href="{{ route('admin.students.index') }}" 
-                           class="flex flex-col items-center justify-center py-1 {{ request()->routeIs('admin.students.*') ? 'text-indigo-600 font-bold' : 'text-slate-500 hover:text-slate-800' }}">
-                            <i class="fa-solid fa-users text-lg"></i>
-                            <span class="text-[10px] mt-0.5 font-semibold">Students</span>
-                        </a>
                         <button @click="sidebarOpen = true" 
-                                class="flex flex-col items-center justify-center py-1 text-slate-500 hover:text-slate-800">
+                                class="flex flex-col items-center justify-center py-1 text-slate-500 hover:text-slate-800 cursor-pointer">
                             <i class="fa-solid fa-bars text-lg"></i>
                             <span class="text-[10px] mt-0.5 font-semibold">Menu</span>
                         </button>

@@ -95,7 +95,14 @@ class UniformController extends Controller
         ]);
 
         $student = Student::with('classes')->findOrFail($validated['student_id']);
-        $classId = $student->classes->first()?->id;
+        $accessibleClassIds = $user->accessibleClassesQuery()->pluck('id')->all();
+        $matchingClass = $student->classes->first(fn ($c): bool => in_array($c->id, $accessibleClassIds, true));
+
+        if (! $user->isSuperAdmin() && ! $matchingClass) {
+            abort(403, 'Unauthorized. This student is not enrolled in any of your accessible classes.');
+        }
+
+        $classId = $matchingClass?->id ?? $student->classes->first()?->id;
         $total = $validated['unit_price'] * $validated['quantity'];
 
         $isPaid = $request->boolean('mark_as_paid');
@@ -123,6 +130,22 @@ class UniformController extends Controller
     }
 
     /**
+     * Verify the authenticated user has access to the order's class/school.
+     */
+    protected function authorizeOrder(UniformOrder $order): void
+    {
+        $user = Auth::user();
+        if ($user->isSuperAdmin()) {
+            return;
+        }
+
+        $accessibleClassIds = $user->accessibleClassesQuery()->pluck('id')->all();
+        if ($order->class_id && ! in_array($order->class_id, $accessibleClassIds, true)) {
+            abort(403, 'Unauthorized access to this uniform order.');
+        }
+    }
+
+    /**
      * Mark uniform payment as collected and prepare Sinhala WhatsApp notification.
      */
     public function markPayment(Request $request, UniformOrder $order): RedirectResponse
@@ -131,6 +154,7 @@ class UniformController extends Controller
         if (! $user->canManageUniforms()) {
             abort(403, 'Unauthorized.');
         }
+        $this->authorizeOrder($order);
 
         $receiptNo = 'RCP-UNF-'.date('Ym').'-'.strtoupper(Str::random(5));
 
@@ -153,6 +177,7 @@ class UniformController extends Controller
         if (! $user->canManageUniforms()) {
             abort(403, 'Unauthorized.');
         }
+        $this->authorizeOrder($order);
 
         $order->update([
             'delivery_status' => 'delivered',

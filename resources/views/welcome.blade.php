@@ -3,10 +3,10 @@
 @section('title', 'Early Childhood Education & Pre-School Development Network')
 
 @section('content')
-<div class="max-w-6xl mx-auto py-4 sm:py-8 space-y-16 sm:space-y-24">
+<div class="max-w-6xl mx-auto py-2 sm:py-8 space-y-10 sm:space-y-20">
 
     <!-- HERO SECTION: Common Early Childhood Hub -->
-    <div class="rounded-3xl bg-gradient-to-br from-indigo-50/90 via-white to-purple-50/90 dark:from-indigo-950 dark:via-slate-900 dark:to-purple-950 border border-indigo-100/90 dark:border-indigo-500/20 p-6 sm:p-12 shadow-xl dark:shadow-2xl relative overflow-hidden transition-colors">
+    <div class="rounded-2xl sm:rounded-3xl bg-gradient-to-br from-indigo-50/90 via-white to-purple-50/90 dark:from-indigo-950 dark:via-slate-900 dark:to-purple-950 border border-indigo-100/90 dark:border-indigo-500/20 p-5 sm:p-10 lg:p-12 shadow-xl dark:shadow-2xl relative overflow-hidden transition-colors">
         <!-- Playful Background Glows -->
         <div class="absolute -top-24 -right-24 w-96 h-96 bg-amber-400/15 rounded-full blur-3xl pointer-events-none"></div>
         <div class="absolute -bottom-24 -left-24 w-96 h-96 bg-pink-500/15 rounded-full blur-3xl pointer-events-none"></div>
@@ -29,21 +29,21 @@
                 </p>
 
                 <!-- Action CTAs -->
-                <div class="pt-2 flex flex-wrap items-center gap-3.5">
+                <div class="pt-2 flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3">
                     <a href="{{ route('public.apply') }}" 
-                       class="px-6 py-3.5 rounded-2xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-black text-xs sm:text-sm shadow-lg shadow-amber-500/30 flex items-center gap-2.5 transition-all hover:scale-105 cursor-pointer">
+                       class="w-full sm:w-auto justify-center px-6 py-3.5 rounded-2xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-black text-xs sm:text-sm shadow-lg shadow-amber-500/30 flex items-center gap-2.5 transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer">
                         <i class="fa-solid fa-shapes text-base"></i>
                         <span>Apply to a Pre-School (අයදුම් කරන්න)</span>
                     </a>
 
                     <a href="{{ route('login') }}" 
-                       class="px-5 py-3.5 rounded-2xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 dark:bg-indigo-600/30 dark:hover:bg-indigo-600/50 dark:text-indigo-200 dark:border-indigo-400/30 font-bold text-xs sm:text-sm flex items-center gap-2 transition-all">
+                       class="w-full sm:w-auto justify-center px-5 py-3.5 rounded-2xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 dark:bg-indigo-600/30 dark:hover:bg-indigo-600/50 dark:text-indigo-200 dark:border-indigo-400/30 font-bold text-xs sm:text-sm flex items-center gap-2 transition-all">
                         <i class="fa-solid fa-chalkboard-user text-indigo-600 dark:text-indigo-400"></i>
                         <span>Staff Portal (ගුරු පිවිසුම)</span>
                     </a>
 
                     <a href="{{ route('public.lookup') }}" 
-                       class="px-4 py-3.5 rounded-2xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 shadow-xs dark:bg-slate-800/90 dark:hover:bg-slate-700 dark:text-slate-300 dark:border-slate-700 font-bold text-xs sm:text-sm flex items-center gap-2 transition-all">
+                       class="w-full sm:w-auto justify-center px-4 py-3.5 rounded-2xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 shadow-xs dark:bg-slate-800/90 dark:hover:bg-slate-700 dark:text-slate-300 dark:border-slate-700 font-bold text-xs sm:text-sm flex items-center gap-2 transition-all">
                         <i class="fa-solid fa-id-card text-cyan-600 dark:text-cyan-400"></i>
                         <span>Student QR Pass</span>
                     </a>

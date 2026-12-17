@@ -201,16 +201,39 @@ class DashboardController extends Controller
     }
 
     /**
+     * Enforce strict tenant & role isolation before a Principal modifies a staff account.
+     */
+    protected function authorizeManagedUser(User $target): void
+    {
+        $actor = Auth::user();
+
+        if ($target->isSuperAdmin()) {
+            abort(403, 'Unauthorized. Super Administrator accounts cannot be modified here.');
+        }
+
+        if ($actor->isSuperAdmin()) {
+            return;
+        }
+
+        // Principals can only manage teachers/assistants belonging strictly to their own school
+        if ($target->isAdmin()) {
+            abort(403, 'Unauthorized. Principals cannot modify other administrator accounts.');
+        }
+
+        $sameSchool = $actor->school_setting_id !== null && $target->school_setting_id === $actor->school_setting_id;
+        $ownedDirectly = $target->teacher_id === $actor->id;
+
+        if (! $sameSchool && ! $ownedDirectly) {
+            abort(403, 'Unauthorized. You can only manage staff belonging to your pre-school.');
+        }
+    }
+
+    /**
      * Update teacher operational permissions (fees, uniforms).
      */
     public function updatePermissions(Request $request, User $user): RedirectResponse
     {
-        $principal = Auth::user();
-        if (! $principal->isSuperAdmin()) {
-            if ($user->school_setting_id !== $principal->school_setting_id && $user->teacher_id !== $principal->id) {
-                return back()->with('error', 'Unauthorized. You can only configure teachers belonging to your pre-school.');
-            }
-        }
+        $this->authorizeManagedUser($user);
 
         $user->update([
             'can_collect_fees' => $request->boolean('can_collect_fees'),
@@ -225,6 +248,8 @@ class DashboardController extends Controller
      */
     public function approveUser(User $user): RedirectResponse
     {
+        $this->authorizeManagedUser($user);
+
         $user->update(['status' => 'active']);
 
         return back()->with('success', "Teacher account for '{$user->name}' has been approved and activated successfully!");
@@ -238,6 +263,8 @@ class DashboardController extends Controller
         if ($user->id === Auth::id()) {
             return back()->with('error', 'You cannot change your own administrator account status.');
         }
+
+        $this->authorizeManagedUser($user);
 
         $validated = $request->validate([
             'status' => ['required', 'in:active,inactive,blocked,pending'],
@@ -263,6 +290,8 @@ class DashboardController extends Controller
         if ($user->id === Auth::id()) {
             return back()->with('error', 'You cannot delete your own administrator account.');
         }
+
+        $this->authorizeManagedUser($user);
 
         $name = $user->name;
         $role = ucfirst($user->role);

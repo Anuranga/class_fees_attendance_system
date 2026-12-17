@@ -14,7 +14,6 @@ use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Str;
 use Illuminate\View\View;
 
 class UniversalAttendanceController extends Controller
@@ -103,7 +102,7 @@ class UniversalAttendanceController extends Controller
         $school = SchoolSetting::get($user);
 
         // -------------------------------------------------------------
-        // 1. Check if token belongs to a Teacher / Staff Member
+        // 1. Check if token belongs to a Teacher / Staff Member in THIS school
         // -------------------------------------------------------------
         $teacher = User::where('qr_token', $token)
             ->where(function ($q) use ($school) {
@@ -111,11 +110,6 @@ class UniversalAttendanceController extends Controller
                     ->orWhereNull('school_setting_id');
             })
             ->first();
-
-        // Also check if token starts with TCH-
-        if (! $teacher && Str::startsWith($token, 'TCH-')) {
-            $teacher = User::where('qr_token', $token)->first();
-        }
 
         if ($teacher) {
             if ($teacher->status === 'blocked') {

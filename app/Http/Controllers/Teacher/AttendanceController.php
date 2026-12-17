@@ -290,6 +290,10 @@ class AttendanceController extends Controller
     {
         $this->authorizeTeacher($class);
 
+        if ($attendance->class_id !== $class->id) {
+            abort(403, 'Unauthorized. Attendance record does not belong to this class.');
+        }
+
         $attendance->update([
             'tute_provided' => ! $attendance->tute_provided,
             'marked_by' => Auth::id(),

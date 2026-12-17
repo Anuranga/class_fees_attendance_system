@@ -121,14 +121,22 @@
                                 </template>
                             </div>
                             <div class="flex-1 min-w-0">
+                                <input type="file" id="child_photo_camera" accept="image/*" capture="environment" class="sr-only"
+                                       @change="compressPhoto($event.target)">
                                 <input type="file" name="photo" id="child_photo" accept="image/*" class="sr-only"
                                        @change="compressPhoto($event.target)">
                                 <input type="hidden" name="photo_base64" id="photo_base64">
-                                <label for="child_photo" class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold border border-slate-700 cursor-pointer transition-colors shadow-xs">
-                                    <i class="fa-solid fa-upload text-amber-400"></i>
-                                    <span>ඡායාරූපයක් / සෙල්ෆියක් උඩුගත කරන්න (Upload Photo)</span>
-                                </label>
-                                <p class="text-[11px] text-slate-400 mt-1">මෙම ඡායාරූපය ස්වයංක්‍රීයව දරුවාගේ මුද්‍රණය කළ හැකි 3.7" &times; 2.6" QR හැඳුනුම්පත් පාස්පතට සකස් වේ.</p>
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <label for="child_photo_camera" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold cursor-pointer transition-colors shadow-xs">
+                                        <i class="fa-solid fa-camera"></i>
+                                        <span>කැමරාවෙන් ගන්න (Camera)</span>
+                                    </label>
+                                    <label for="child_photo" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold border border-slate-700 cursor-pointer transition-colors shadow-xs">
+                                        <i class="fa-solid fa-images text-amber-400"></i>
+                                        <span>ගැලරියෙන් (Gallery)</span>
+                                    </label>
+                                </div>
+                                <p class="text-[11px] text-slate-400 mt-1.5">මෙම ඡායාරූපය ස්වයංක්‍රීයව දරුවාගේ මුද්‍රණය කළ හැකි 3.7" &times; 2.6" QR හැඳුනුම්පත් පාස්පතට සකස් වේ.</p>
                             </div>
                         </div>
                     </div>

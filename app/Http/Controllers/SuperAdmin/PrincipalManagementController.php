@@ -92,6 +92,10 @@ class PrincipalManagementController extends Controller
      */
     public function block(Request $request, User $user): RedirectResponse
     {
+        if ($user->id === auth()->id() || $user->isSuperAdmin()) {
+            abort(403, 'Super Administrator accounts cannot be blocked.');
+        }
+
         $user->update(['status' => 'blocked']);
 
         return back()->with('info', "Principal account for '{$user->name}' has been blocked. They will not be able to log in.");
@@ -161,6 +165,10 @@ class PrincipalManagementController extends Controller
      */
     public function destroy(Request $request, User $user): RedirectResponse
     {
+        if ($user->id === auth()->id() || $user->isSuperAdmin()) {
+            abort(403, 'Super Administrator accounts cannot be deleted.');
+        }
+
         $name = $user->name;
         $schoolName = $user->school?->name;
 
@@ -173,4 +181,3 @@ class PrincipalManagementController extends Controller
         return back()->with('info', "Principal '{$name}'".($schoolName ? " and Pre-School '{$schoolName}'" : '').' have been removed.');
     }
 }
-

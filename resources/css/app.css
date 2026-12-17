@@ -33,6 +33,35 @@
     background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
 }
 
+/* Mobile-First Responsiveness & Touch Ergonomics */
+html, body {
+    overflow-x: hidden;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.overflow-x-auto {
+    -webkit-overflow-scrolling: touch;
+}
+
+button, a, input, select, textarea {
+    touch-action: manipulation;
+}
+
+/* Prevent iOS Safari automatic zoom when focusing small form inputs */
+@media (max-width: 640px) {
+    input:not([type="checkbox"]):not([type="radio"]),
+    select,
+    textarea {
+        font-size: 16px !important;
+    }
+
+    .id-card-container {
+        max-width: 100%;
+        height: auto;
+        min-height: 2.3in;
+    }
+}
+
 /* ID Card dimensions (3.7" x 2.6" horizontal card standard) */
 .id-card-container {
     width: 3.7in;
