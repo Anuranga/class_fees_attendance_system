@@ -42,10 +42,10 @@ class TeacherRegistrationAndApprovalTest extends TestCase
         $response = $this->get(route('register'));
 
         $response->assertStatus(200);
-        $response->assertSee('Register Your Pre-School');
-        $response->assertSee('Principal Full Name');
-        $response->assertSee('Pre-School / Nursery Name');
-        $response->assertSee('Teacher accounts and individual permissions are created directly by your Pre-School\'s Principal', false);
+        $response->assertSee('ඔබගේ පෙර පාසල ලියාපදිංචි කරන්න');
+        $response->assertSee('විදුහල්පතිගේ සම්පූර්ණ නම');
+        $response->assertSee('පෙර පාසලේ නම');
+        $response->assertSee('ගුරු ගිණුම් සහ ප්‍රවේශ අවසරයන් ඔබගේ පෙර පාසලේ විදුහල්පතිවරයා විසින් සෘජුවම සාදා දෙනු ලැබේ');
     }
 
     public function test_principal_registration_requires_preschool_name(): void

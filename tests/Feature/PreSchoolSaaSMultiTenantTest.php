@@ -275,19 +275,19 @@ class PreSchoolSaaSMultiTenantTest extends TestCase
         $response = $this->get(route('home'));
         $response->assertStatus(200);
 
-        // Common Early Childhood Education Content & Milestones
-        $response->assertSee('Nurturing Little Minds');
-        $response->assertSee('How Young Children Learn');
+        // Common Early Childhood Education Content & Milestones (Sinhala)
+        $response->assertSee('පුංචි මනස පෝෂණය කරමු');
+        $response->assertSee('කුඩා දරුවන් ඉගෙන ගන්නා සහ වැඩෙන ආකාරය');
         $response->assertSee('Playgroup');
-        $response->assertSee('Lower Kindergarten (LKG)');
-        $response->assertSee('Upper Kindergarten (UKG)');
+        $response->assertSee('LKG');
+        $response->assertSee('UKG');
 
         // Member schools showcase
         $response->assertSee('Global International Pre-School');
         $response->assertSee('Seven Bees Pre-School');
 
         // Staff portal access
-        $response->assertSee('Staff Portal');
+        $response->assertSee('ගුරු / විදුහල්පති පිවිසුම');
         $response->assertSee(route('login'));
     }
 }

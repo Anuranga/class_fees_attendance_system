@@ -88,7 +88,7 @@ class PreSchoolApplicationTest extends TestCase
         $statusResponse = $this->get(route('public.apply.status', ['query' => $app->application_number]));
         $statusResponse->assertStatus(200);
         $statusResponse->assertSee('Liam Chen Fernando');
-        $statusResponse->assertSee('Under Review by Principal');
+        $statusResponse->assertSee('විදුහල්පති පරීක්ෂාව යටතේ පවතී');
     }
 
     public function test_principal_can_approve_and_enroll_applicant_generating_student_and_qr_pass(): void
