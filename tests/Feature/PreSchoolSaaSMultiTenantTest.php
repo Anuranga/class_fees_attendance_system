@@ -290,4 +290,29 @@ class PreSchoolSaaSMultiTenantTest extends TestCase
         $response->assertSee('ගුරු / විදුහල්පති පිවිසුම');
         $response->assertSee(route('login'));
     }
+
+    public function test_public_portal_defaults_to_sinhala_and_can_switch_between_english_and_sinhala(): void
+    {
+        // Default should be Sinhala
+        $siResponse = $this->get(route('home'));
+        $siResponse->assertStatus(200);
+        $siResponse->assertSee('lang="si"', false);
+        $siResponse->assertSee('පුංචි මනස පෝෂණය කරමු');
+
+        // Switch to English
+        $this->get(route('lang.switch', 'en'))->assertRedirect();
+        $enResponse = $this->get(route('home'));
+        $enResponse->assertStatus(200);
+        $enResponse->assertSee('lang="en"', false);
+        $enResponse->assertSee('Nurturing Little Minds for a');
+
+        // Switch back to Sinhala
+        $this->get(route('lang.switch', 'si'))->assertRedirect();
+        $backResponse = $this->get(route('home'));
+        $backResponse->assertSee('lang="si"', false);
+        $backResponse->assertSee('පුංචි මනස පෝෂණය කරමු');
+
+        // Unsupported locale is rejected
+        $this->get('/lang/fr')->assertNotFound();
+    }
 }

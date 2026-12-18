@@ -27,6 +27,11 @@ use Illuminate\Support\Facades\Storage;
 |--------------------------------------------------------------------------
 */
 Route::get('/', [HomeController::class, 'index'])->name('home');
+Route::get('/lang/{locale}', function (string $locale) {
+    session(['locale' => $locale]);
+
+    return back();
+})->whereIn('locale', ['si', 'en'])->name('lang.switch');
 Route::get('/about-us', [HomeController::class, 'about'])->name('public.about');
 
 // Pre-School Online Admission Application (WhatsApp Shareable Form)
