@@ -197,7 +197,7 @@
             <div class="rounded-3xl bg-white dark:bg-slate-800/50 border border-slate-200/90 dark:border-slate-700/80 p-6 shadow-md dark:shadow-xl hover:border-cyan-400 dark:hover:border-cyan-500/40 hover:shadow-lg transition-all flex flex-col justify-between group">
                 <div class="space-y-4">
                     <div class="relative rounded-2xl overflow-hidden aspect-16/9 border border-slate-200 dark:border-slate-700/60 shadow-md">
-                        <img src="https://images.unsplash.com/photo-1596464716127-f2a829822301?auto=format&fit=crop&w=700&q=80" 
+                        <img src="{{ asset('images/lkg-phonics-blocks.jpg') }}" 
                              alt="LKG Phonics and Blocks" 
                              class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500">
                         <div class="absolute top-3 left-3">
