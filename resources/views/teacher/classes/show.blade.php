@@ -311,6 +311,8 @@
                                                 'guardian_name' => $enrollment->student->guardian_name,
                                                 'guardian_phone' => $enrollment->student->guardian_phone,
                                                 'fee_card_type' => $enrollment->fee_card_type ?? 'full',
+                                                'avatar_url' => $enrollment->student->avatar_url,
+                                                'has_photo' => ! empty($enrollment->student->photo_path),
                                                 'update_url' => route('teacher.classes.students.update', [$classRoom, $enrollment->student]),
                                             ]))"
                                             class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs border border-slate-200 transition-colors flex items-center gap-1 cursor-pointer"
@@ -697,9 +699,49 @@
                 </button>
             </div>
 
-            <form :action="editStudent.update_url" method="POST" class="p-6 space-y-4">
+            <form :action="editStudent.update_url" method="POST" enctype="multipart/form-data" class="p-6 space-y-4">
                 @csrf
                 @method('PUT')
+
+                <!-- Profile Photo Upload / Camera -->
+                <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+                    <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-2">Student Profile Photo</label>
+                    <div class="flex items-center gap-4">
+                        <div class="w-16 h-16 rounded-2xl border-2 border-slate-200 overflow-hidden bg-white shrink-0 flex items-center justify-center shadow-xs">
+                            <img :src="editPhotoPreview || (editRemovePhoto ? (editStudent.gender === 'female' ? '{{ asset('images/avatars/female.svg') }}' : '{{ asset('images/avatars/male.svg') }}') : editStudent.avatar_url)"
+                                 class="w-full h-full object-cover" alt="Student Photo">
+                        </div>
+                        <div class="flex-1 min-w-0">
+                            <input type="hidden" name="photo_base64" id="edit_student_photo_base64">
+                            <input type="hidden" name="remove_photo" :value="editRemovePhoto ? '1' : '0'">
+                            <input type="file" name="photo" id="edit_student_photo_file" accept="image/*" class="hidden"
+                                   @change="editRemovePhoto = false; compressAndSetPhoto($event.target, 'edit_student_photo_base64', (url) => editPhotoPreview = url)">
+                            <input type="file" id="edit_student_photo_camera" accept="image/*" capture="environment" class="hidden"
+                                   @change="editRemovePhoto = false; compressAndSetPhoto($event.target, 'edit_student_photo_base64', (url) => editPhotoPreview = url)">
+
+                            <div class="flex flex-wrap items-center gap-1.5">
+                                <label for="edit_student_photo_camera"
+                                       class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold cursor-pointer inline-flex items-center gap-1.5 shadow-xs transition-colors">
+                                    <i class="fa-solid fa-camera"></i>
+                                    <span>Camera</span>
+                                </label>
+                                <label for="edit_student_photo_file"
+                                       class="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-xs font-bold cursor-pointer inline-flex items-center gap-1.5 transition-colors">
+                                    <i class="fa-solid fa-image"></i>
+                                    <span>Gallery</span>
+                                </label>
+                                <button type="button"
+                                        x-show="editPhotoPreview || (editStudent.has_photo && !editRemovePhoto)"
+                                        @click="editPhotoPreview = null; editRemovePhoto = true; document.getElementById('edit_student_photo_file').value = ''; document.getElementById('edit_student_photo_camera').value = ''; document.getElementById('edit_student_photo_base64').value = '';"
+                                        class="px-2.5 py-1.5 rounded-lg text-rose-600 hover:bg-rose-50 text-xs font-semibold cursor-pointer inline-flex items-center gap-1">
+                                    <i class="fa-solid fa-trash-can"></i>
+                                    <span>Remove</span>
+                                </button>
+                            </div>
+                            <p class="text-[11px] text-slate-400 mt-1">Take a live photo or choose from gallery (auto-compressed to JPEG).</p>
+                        </div>
+                    </div>
+                </div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div class="sm:col-span-2">
@@ -786,8 +828,12 @@ function classDetailsManager() {
             guardian_name: '',
             guardian_phone: '',
             fee_card_type: 'full',
+            avatar_url: '',
+            has_photo: false,
             update_url: ''
         },
+        editPhotoPreview: null,
+        editRemovePhoto: false,
         manualMode: 'new',
         studentGender: 'male',
         photoPreview: null,
@@ -800,6 +846,14 @@ function classDetailsManager() {
 
         openEditStudent(studentData) {
             this.editStudent = { ...studentData };
+            this.editPhotoPreview = null;
+            this.editRemovePhoto = false;
+            const fileEl = document.getElementById('edit_student_photo_file');
+            const camEl = document.getElementById('edit_student_photo_camera');
+            const b64El = document.getElementById('edit_student_photo_base64');
+            if (fileEl) fileEl.value = '';
+            if (camEl) camEl.value = '';
+            if (b64El) b64El.value = '';
             this.editStudentModal = true;
         },
 

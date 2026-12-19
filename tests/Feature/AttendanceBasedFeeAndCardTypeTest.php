@@ -10,6 +10,7 @@ use App\Models\Student;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class AttendanceBasedFeeAndCardTypeTest extends TestCase
@@ -188,7 +189,11 @@ class AttendanceBasedFeeAndCardTypeTest extends TestCase
 
     public function test_teacher_can_edit_student_details_and_fee_card_type_and_other_teachers_are_blocked(): void
     {
+        Storage::fake('public');
         [$student, $enrollment] = $this->enrollStudent('Old Name', 'full');
+
+        // Tiny valid 1x1 PNG encoded as base64 data URI
+        $tinyPngBase64 = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 
         $response = $this->actingAs($this->teacher)->put(
             route('teacher.classes.students.update', [$this->classRoom, $student]),
@@ -200,6 +205,7 @@ class AttendanceBasedFeeAndCardTypeTest extends TestCase
                 'guardian_name' => 'Updated Parent',
                 'guardian_phone' => '0719998888',
                 'fee_card_type' => 'half',
+                'photo_base64' => $tinyPngBase64,
             ]
         );
 
@@ -211,6 +217,8 @@ class AttendanceBasedFeeAndCardTypeTest extends TestCase
         $this->assertEquals('female', $student->gender);
         $this->assertEquals('0719998888', $student->contact_number);
         $this->assertEquals('half', $enrollment->fee_card_type);
+        $this->assertNotNull($student->photo_path);
+        Storage::disk('public')->assertExists($student->photo_path);
 
         // Another teacher cannot edit this student
         $otherTeacher = User::factory()->create(['role' => 'teacher', 'status' => 'active']);

@@ -292,6 +292,8 @@ class ClassController extends Controller
             ->where('student_id', $student->id)
             ->firstOrFail();
 
+        $hasBase64Photo = $request->filled('photo_base64') && str_starts_with((string) $request->input('photo_base64'), 'data:image/');
+
         $validated = $request->validate([
             'full_name' => ['required', 'string', 'max:255'],
             'gender' => ['required', 'in:male,female'],
@@ -300,11 +302,44 @@ class ClassController extends Controller
             'guardian_phone' => ['required', 'string', 'max:30'],
             'admission_number' => ['required', 'string', 'max:50', Rule::unique('students', 'admission_number')->ignore($student->id)],
             'fee_card_type' => ['required', 'in:full,half,free'],
+            'photo' => $hasBase64Photo ? ['nullable'] : ['nullable', 'image', 'mimes:jpeg,png,jpg,webp,gif,heic,heif,avif', 'max:10240'],
+            'photo_base64' => ['nullable', 'string'],
+            'remove_photo' => ['nullable', 'boolean'],
         ]);
+
+        $photoPath = $student->photo_path;
+
+        if ($hasBase64Photo) {
+            $base64Data = (string) $request->input('photo_base64');
+            if (preg_match('/^data:image\/(\w+);base64,/', $base64Data, $type)) {
+                $data = substr($base64Data, strpos($base64Data, ',') + 1);
+                $decoded = base64_decode($data);
+                if ($decoded !== false) {
+                    if ($student->photo_path && Storage::disk('public')->exists($student->photo_path)) {
+                        Storage::disk('public')->delete($student->photo_path);
+                    }
+                    $extension = strtolower($type[1]) === 'png' ? 'png' : 'jpg';
+                    $filename = 'students/'.Str::random(40).'.'.$extension;
+                    Storage::disk('public')->put($filename, $decoded);
+                    $photoPath = $filename;
+                }
+            }
+        } elseif ($request->hasFile('photo') && $request->file('photo')->isValid()) {
+            if ($student->photo_path && Storage::disk('public')->exists($student->photo_path)) {
+                Storage::disk('public')->delete($student->photo_path);
+            }
+            $photoPath = $request->file('photo')->store('students', 'public');
+        } elseif ($request->boolean('remove_photo')) {
+            if ($student->photo_path && Storage::disk('public')->exists($student->photo_path)) {
+                Storage::disk('public')->delete($student->photo_path);
+            }
+            $photoPath = null;
+        }
 
         $student->update([
             'full_name' => trim($validated['full_name']),
             'gender' => $validated['gender'],
+            'photo_path' => $photoPath,
             'contact_number' => trim($validated['contact_number']),
             'guardian_name' => trim($validated['guardian_name']),
             'guardian_phone' => trim($validated['guardian_phone']),
