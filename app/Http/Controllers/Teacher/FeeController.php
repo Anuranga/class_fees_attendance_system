@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Teacher;
 
 use App\Http\Controllers\Controller;
+use App\Models\Attendance;
 use App\Models\ClassRoom;
 use App\Models\ClassStudent;
 use App\Models\Payment;
@@ -44,7 +45,7 @@ class FeeController extends Controller
 
         $enrollments = $enrollmentsQuery->get();
 
-        // Determine reminder eligibility: Last Month unpaid OR (3rd Week+ of Current Month AND Current Month unpaid)
+        // Determine reminder eligibility: post-registration months with >= 2 attended days (normal cycle 4 days)
         $now = Carbon::now();
         $currentMonth = $now->format('Y-m');
         $lastMonth = $now->copy()->subMonth()->format('Y-m');
@@ -56,6 +57,24 @@ class FeeController extends Controller
             ->whereIn('class_id', $targetClassIds)
             ->whereIn('payment_month', $monthsToCheck)
             ->get();
+
+        // Batch-fetch attended days (present / late) across relevant months to avoid N+1 queries
+        $minMonthDate = Carbon::createFromFormat('Y-m', min($monthsToCheck))->startOfMonth()->toDateString();
+        $maxMonthDate = Carbon::createFromFormat('Y-m', max($monthsToCheck))->endOfMonth()->toDateString();
+
+        $attendanceCountsByKeyMonth = [];
+        if (! empty($targetClassIds)) {
+            $relevantAttendances = Attendance::whereIn('class_id', $targetClassIds)
+                ->whereIn('status', ['present', 'late'])
+                ->whereBetween('date', [$minMonthDate, $maxMonthDate])
+                ->get(['class_id', 'student_id', 'date']);
+
+            foreach ($relevantAttendances as $att) {
+                $attKey = $att->class_id.'_'.$att->student_id;
+                $attMonth = Carbon::parse($att->date)->format('Y-m');
+                $attendanceCountsByKeyMonth[$attKey][$attMonth] = ($attendanceCountsByKeyMonth[$attKey][$attMonth] ?? 0) + 1;
+            }
+        }
 
         // Payments for the selected billing month
         $payments = $allRelevantPayments
@@ -70,18 +89,28 @@ class FeeController extends Controller
             ->where('payment_month', $currentMonth)
             ->keyBy(fn (Payment $p): string => $p->class_id.'_'.$p->student_id);
 
-        // Build courteous reminder queue (last month unpaid OR 3rd week+ current month unpaid)
+        // Build courteous reminder queue:
+        // Only for non-Free-Card students, on or after their registration month, with >= 2 attended days in that month
         $reminderQueue = collect();
         foreach ($enrollments as $enrollment) {
-            if ($enrollment->classRoom->isDailyFee()) {
+            if ($enrollment->classRoom->isDailyFee() || $enrollment->isFreeCard()) {
                 continue;
             }
 
             $key = $enrollment->class_id.'_'.$enrollment->student_id;
-            $lastMonthUnpaid = ! $lastMonthPayments->has($key);
-            $currentMonthThirdWeekUnpaid = $isThirdWeekOrLater && ! $currentMonthPayments->has($key);
+            $registeredMonth = $enrollment->registeredMonth();
+            $lastMonthAttended = (int) ($attendanceCountsByKeyMonth[$key][$lastMonth] ?? 0);
+            $currentMonthAttended = (int) ($attendanceCountsByKeyMonth[$key][$currentMonth] ?? 0);
 
-            if (! $lastMonthUnpaid && ! $currentMonthThirdWeekUnpaid) {
+            $lastMonthUnpaid = ($registeredMonth <= $lastMonth)
+                && ! $lastMonthPayments->has($key)
+                && ($lastMonthAttended >= ClassStudent::MIN_ATTENDANCE_DAYS_FOR_FEE);
+
+            $currentMonthDue = ($registeredMonth <= $currentMonth)
+                && ! $currentMonthPayments->has($key)
+                && ($currentMonthAttended >= ClassStudent::MIN_ATTENDANCE_DAYS_FOR_FEE);
+
+            if (! $lastMonthUnpaid && ! $currentMonthDue) {
                 continue;
             }
 
@@ -89,16 +118,19 @@ class FeeController extends Controller
             if ($lastMonthUnpaid) {
                 $dueMonths[] = $lastMonth;
             }
-            if ($currentMonthThirdWeekUnpaid) {
+            if ($currentMonthDue) {
                 $dueMonths[] = $currentMonth;
             }
+
+            $effectiveFee = $enrollment->effectiveFee($enrollment->classRoom);
 
             $reminderMessage = Payment::courteousReminderMessage(
                 $enrollment->student,
                 $enrollment->classRoom,
                 $dueMonths,
                 $lastMonthUnpaid,
-                $currentMonthThirdWeekUnpaid
+                $currentMonthDue,
+                $effectiveFee
             );
 
             $reminderQueue->push((object) [
@@ -108,14 +140,20 @@ class FeeController extends Controller
                 'due_months' => $dueMonths,
                 'due_months_labels' => array_map(fn (string $m): string => Payment::sinhalaMonthLabel($m), $dueMonths),
                 'last_month_unpaid' => $lastMonthUnpaid,
-                'current_month_third_week_unpaid' => $currentMonthThirdWeekUnpaid,
-                'amount_due' => (float) $enrollment->classRoom->monthly_fee * count($dueMonths),
+                'current_month_third_week_unpaid' => $currentMonthDue,
+                'last_month_attended' => $lastMonthAttended,
+                'current_month_attended' => $currentMonthAttended,
+                'fee_card_type' => $enrollment->fee_card_type ?? ClassStudent::FEE_CARD_FULL,
+                'fee_card_label' => $enrollment->feeCardLabel(),
+                'effective_fee' => $effectiveFee,
+                'amount_due' => round($effectiveFee * count($dueMonths), 2),
                 'whatsapp_url' => Payment::courteousReminderWhatsappUrl(
                     $enrollment->student,
                     $enrollment->classRoom,
                     $dueMonths,
                     $lastMonthUnpaid,
-                    $currentMonthThirdWeekUnpaid
+                    $currentMonthDue,
+                    $effectiveFee
                 ),
                 'reminder_message' => $reminderMessage,
             ]);
@@ -123,39 +161,46 @@ class FeeController extends Controller
 
         $reminderByEnrollmentKey = $reminderQueue->keyBy(fn (object $item): string => $item->class->id.'_'.$item->student->id);
 
-        // Compute students with paid/pending status
-        $feeRecords = $enrollments->map(function ($enrollment) use ($payments, $selectedMonth, $lastMonth, $currentMonth, $isThirdWeekOrLater, $reminderByEnrollmentKey) {
+        // Compute students with paid/pending/free/not-yet-due status for selected billing month
+        $feeRecords = $enrollments->map(function ($enrollment) use ($payments, $selectedMonth, $lastMonth, $currentMonth, $attendanceCountsByKeyMonth) {
             $key = $enrollment->class_id.'_'.$enrollment->student_id;
             $payment = $payments->get($key);
+            $effectiveFee = $enrollment->effectiveFee($enrollment->classRoom);
+            $attendedDays = (int) ($attendanceCountsByKeyMonth[$key][$selectedMonth] ?? 0);
+            $registeredMonth = $enrollment->registeredMonth();
+            $isRegisteredForMonth = $registeredMonth <= $selectedMonth;
+            $isFreeCard = $enrollment->isFreeCard();
+            $isDueForMonth = ! $isFreeCard
+                && is_null($payment)
+                && $isRegisteredForMonth
+                && $attendedDays >= ClassStudent::MIN_ATTENDANCE_DAYS_FOR_FEE;
 
             $reminderUrl = null;
-            if (is_null($payment) && $enrollment->classRoom->isMonthlyFee()) {
-                if ($selectedMonth <= $lastMonth) {
-                    $reminderUrl = Payment::courteousReminderWhatsappUrl(
-                        $enrollment->student,
-                        $enrollment->classRoom,
-                        [$selectedMonth],
-                        true,
-                        false
-                    );
-                } elseif ($selectedMonth === $currentMonth && $isThirdWeekOrLater) {
-                    $reminderUrl = Payment::courteousReminderWhatsappUrl(
-                        $enrollment->student,
-                        $enrollment->classRoom,
-                        [$currentMonth],
-                        false,
-                        true
-                    );
-                } elseif ($reminderByEnrollmentKey->has($key)) {
-                    $reminderUrl = $reminderByEnrollmentKey->get($key)->whatsapp_url;
-                }
+            if ($isDueForMonth && $enrollment->classRoom->isMonthlyFee()) {
+                $isPast = $selectedMonth <= $lastMonth;
+                $reminderUrl = Payment::courteousReminderWhatsappUrl(
+                    $enrollment->student,
+                    $enrollment->classRoom,
+                    [$selectedMonth],
+                    $isPast,
+                    $selectedMonth === $currentMonth,
+                    $effectiveFee
+                );
             }
 
             return (object) [
                 'enrollment' => $enrollment,
                 'class' => $enrollment->classRoom,
                 'student' => $enrollment->student,
-                'monthly_fee' => $enrollment->classRoom->monthly_fee,
+                'monthly_fee' => $effectiveFee,
+                'base_monthly_fee' => (float) $enrollment->classRoom->monthly_fee,
+                'fee_card_type' => $enrollment->fee_card_type ?? ClassStudent::FEE_CARD_FULL,
+                'fee_card_label' => $enrollment->feeCardLabel(),
+                'is_free_card' => $isFreeCard,
+                'is_half_card' => $enrollment->isHalfCard(),
+                'attended_days' => $attendedDays,
+                'is_registered_for_month' => $isRegisteredForMonth,
+                'is_due_for_month' => $isDueForMonth,
                 'month' => $selectedMonth,
                 'is_paid' => ! is_null($payment),
                 'payment' => $payment,
@@ -163,18 +208,18 @@ class FeeController extends Controller
             ];
         });
 
+        // Summary figures (based on effective fee for due/paid non-free-card enrollments)
+        $totalPotential = $feeRecords->sum(fn ($r) => ($r->is_paid || $r->is_due_for_month) ? $r->monthly_fee : 0);
+        $totalCollected = $payments->sum('amount');
+        $paidCount = $feeRecords->where('is_paid', true)->count();
+        $pendingCount = $feeRecords->where('is_due_for_month', true)->count();
+
         // Apply status filter if needed
         if ($selectedStatus === 'paid') {
             $feeRecords = $feeRecords->where('is_paid', true);
         } elseif ($selectedStatus === 'pending') {
-            $feeRecords = $feeRecords->where('is_paid', false);
+            $feeRecords = $feeRecords->where('is_due_for_month', true);
         }
-
-        // Summary figures
-        $totalPotential = $enrollments->sum(fn ($e) => $e->classRoom->monthly_fee);
-        $totalCollected = $payments->sum('amount');
-        $paidCount = $payments->count();
-        $pendingCount = max(0, $enrollments->count() - $paidCount);
 
         // Recent 10 recorded payments (scoped to accessible classes)
         $recentPayments = Payment::with(['student', 'classRoom'])
@@ -323,26 +368,48 @@ class FeeController extends Controller
             $validated['month'] ?? null
         );
 
+        $enrollment = ClassStudent::where('class_id', $class->id)
+            ->where('student_id', $validated['student_id'])
+            ->first();
+
+        $effectiveFee = $enrollment ? $enrollment->effectiveFee($class) : (float) $class->monthly_fee;
+
         return response()->json([
             'due_months' => $dueMonths,
             'count' => count($dueMonths),
-            'monthly_fee' => (float) $class->monthly_fee,
-            'total_due_amount' => round((float) $class->monthly_fee * count($dueMonths), 2),
+            'monthly_fee' => $effectiveFee,
+            'base_monthly_fee' => (float) $class->monthly_fee,
+            'fee_card_type' => $enrollment?->fee_card_type ?? ClassStudent::FEE_CARD_FULL,
+            'fee_card_label' => $enrollment ? $enrollment->feeCardLabel() : 'Full Card',
+            'total_due_amount' => round($effectiveFee * count($dueMonths), 2),
         ]);
     }
 
     /**
-     * Delete or void a payment.
+     * Revert / void a wrong payment mark.
      */
-    public function destroy(Payment $payment): RedirectResponse
+    public function destroy(Request $request, Payment $payment): RedirectResponse
     {
         if (! Auth::user()->canAccessClass($payment->classRoom)) {
             abort(403, 'Unauthorized.');
         }
 
+        $payment->loadMissing('student');
         $receiptNo = $payment->receipt_no;
+        $studentName = $payment->student?->full_name ?? 'Student';
+        $classId = $payment->class_id;
+        $paymentMonth = $payment->payment_month;
+
         $payment->delete();
 
-        return back()->with('info', "Payment {$receiptNo} has been voided/deleted.");
+        $message = "Payment {$receiptNo} for {$studentName} ({$paymentMonth}) has been reverted.";
+
+        if ($request->input('redirect_to') === 'fees_index') {
+            return redirect()
+                ->route('teacher.fees.index', ['class_id' => $classId, 'month' => $paymentMonth])
+                ->with('success', $message);
+        }
+
+        return back()->with('success', $message);
     }
 }

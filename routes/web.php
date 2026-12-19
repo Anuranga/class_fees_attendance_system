@@ -59,6 +59,7 @@ Route::middleware(['auth', 'role:teacher'])->prefix('teacher')->name('teacher.')
     Route::delete('/classes/{class}', [TeacherClassController::class, 'destroy'])->name('classes.destroy');
     Route::post('/classes/{class}/toggle-registration', [TeacherClassController::class, 'toggleRegistration'])->name('classes.toggle-registration');
     Route::post('/classes/{class}/students/manual', [TeacherClassController::class, 'enrollStudentManual'])->name('classes.students.manual');
+    Route::put('/classes/{class}/students/{student}', [TeacherClassController::class, 'updateStudent'])->name('classes.students.update');
     Route::delete('/classes/{class}/students/{student}', [TeacherClassController::class, 'removeStudent'])->name('classes.students.remove');
     Route::get('/classes/{class}/students/{student}/attendance', [TeacherClassController::class, 'studentAttendance'])->name('classes.students.attendance');
 

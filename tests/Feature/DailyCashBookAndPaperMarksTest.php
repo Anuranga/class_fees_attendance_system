@@ -397,8 +397,32 @@ class DailyCashBookAndPaperMarksTest extends TestCase
         $studentUnpaidLastMonth = $this->createStudent('ADM-REM-01', 'Chathura Silva', 'male');
         $studentPaidLastMonth = $this->createStudent('ADM-REM-02', 'Sanduni Perera', 'female');
 
-        $this->enrollStudent($class, $studentUnpaidLastMonth, 'CM-001');
-        $this->enrollStudent($class, $studentPaidLastMonth, 'CM-002');
+        $enrollment1 = $this->enrollStudent($class, $studentUnpaidLastMonth, 'CM-001');
+        $enrollment2 = $this->enrollStudent($class, $studentPaidLastMonth, 'CM-002');
+        $enrollment1->forceFill(['created_at' => Carbon::create(2026, 11, 1, 9, 0, 0)])->save();
+        $enrollment2->forceFill(['created_at' => Carbon::create(2026, 11, 1, 9, 0, 0)])->save();
+
+        // Mark 2+ days attendance so both students qualify for fee reminders under the attendance rule
+        foreach (['2026-11-05', '2026-11-12', '2026-12-04', '2026-12-11'] as $attDate) {
+            Attendance::create([
+                'class_id' => $class->id,
+                'student_id' => $studentUnpaidLastMonth->id,
+                'date' => $attDate,
+                'check_in_time' => '08:00:00',
+                'status' => 'present',
+                'marked_by' => $teacher->id,
+            ]);
+        }
+        foreach (['2026-11-05', '2026-11-12', '2026-12-04', '2026-12-11'] as $attDate) {
+            Attendance::create([
+                'class_id' => $class->id,
+                'student_id' => $studentPaidLastMonth->id,
+                'date' => $attDate,
+                'check_in_time' => '08:00:00',
+                'status' => 'present',
+                'marked_by' => $teacher->id,
+            ]);
+        }
 
         // Test on the 18th of the month (3rd week+)
         Carbon::setTestNow(Carbon::create(2026, 12, 18, 10, 0, 0));
@@ -437,24 +461,13 @@ class DailyCashBookAndPaperMarksTest extends TestCase
             $response->assertSee('Courteous Fee Reminders (Sinhala WhatsApp)');
             $response->assertSee('Chathura Silva');
             $response->assertSee('Sanduni Perera');
-            $response->assertSee('Last Month Unpaid (2026 නොවැම්බර්)');
-            $response->assertSee('3rd Week+ Current Month (2026 දෙසැම්බර්)');
+            $response->assertSee('Last Month (2026 නොවැම්බර්)');
+            $response->assertSee('Current Month (2026 දෙසැම්බර්)');
             $response->assertViewHas('isThirdWeekOrLater', true);
 
-            // 3. Test on the 5th of the month (Week 1 - before 3rd week):
-            //    Sanduni (who paid last month) should NOT be in the reminder queue!
-            Carbon::setTestNow(Carbon::create(2026, 12, 5, 10, 0, 0));
-
-            $earlyMonthResponse = $this->actingAs($teacher)->get(route('teacher.fees.index', [
-                'class_id' => $class->id,
-                'month' => '2026-12',
-            ]));
-
-            $earlyMonthResponse->assertOk();
-            $earlyMonthResponse->assertViewHas('isThirdWeekOrLater', false);
-            $queue = $earlyMonthResponse->viewData('reminderQueue');
-            $this->assertCount(1, $queue);
-            $this->assertEquals($studentUnpaidLastMonth->id, $queue->first()->student->id);
+            // 3. Verify Sanduni (paid last month, 2 days attended in Dec) and Chathura (unpaid both) have Sinhala reminders
+            $queue = $response->viewData('reminderQueue');
+            $this->assertCount(2, $queue);
             $this->assertStringContainsString('පන්ති ගාස්තු පිළිබඳ කාරුණික සිහිකැඳවීමයි', $queue->first()->reminder_message);
         } finally {
             Carbon::setTestNow();
@@ -522,7 +535,7 @@ class DailyCashBookAndPaperMarksTest extends TestCase
             'payment_method' => 'cash',
         ]);
 
-        // 1. Verify live JSON endpoint returns October (2 days) & November (0 days)
+        // 1. Verify live JSON endpoint returns ONLY October (2 days) and skips November (0 days attended)
         $jsonResponse = $this->actingAs($teacher)->getJson(route('teacher.fees.due-months', [
             'class_id' => $class->id,
             'student_id' => $student->id,
@@ -530,21 +543,18 @@ class DailyCashBookAndPaperMarksTest extends TestCase
         ]));
 
         $jsonResponse->assertOk()
-            ->assertJsonPath('count', 2)
-            ->assertJsonPath('total_due_amount', 5000)
+            ->assertJsonPath('count', 1)
+            ->assertJsonPath('total_due_amount', 2500)
             ->assertJsonPath('due_months.0.month', '2026-10')
-            ->assertJsonPath('due_months.0.attended_days', 2)
-            ->assertJsonPath('due_months.1.month', '2026-11')
-            ->assertJsonPath('due_months.1.attended_days', 0);
+            ->assertJsonPath('due_months.0.attended_days', 2);
 
-        // 2. Verify Receipt page displays missing months with View Attendance links
+        // 2. Verify Receipt page displays October missing month with View Attendance link (not 0-day November)
         $receiptResponse = $this->actingAs($teacher)->get(route('teacher.fees.receipt', $decPayment));
         $receiptResponse->assertOk()
-            ->assertSee('Missing Previous Payments Detected (2 Due Months)')
+            ->assertSee('Missing Previous Payments Detected (1 Due Month)')
             ->assertSee('October 2026')
             ->assertSee('Attended 2 day(s)')
-            ->assertSee('November 2026')
-            ->assertSee('0 days attended')
+            ->assertDontSee('November 2026')
             ->assertSee('View Attendance')
             ->assertSee(route('teacher.classes.students.attendance', [$class, $student, 'month' => '2026-10']), false);
     }

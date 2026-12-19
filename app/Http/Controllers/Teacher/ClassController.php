@@ -15,6 +15,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class ClassController extends Controller
@@ -79,11 +80,22 @@ class ClassController extends Controller
             ->where('class_id', $class->id)
             ->get();
 
-        // Get paid student IDs for current month
-        $paidStudentIds = Payment::where('class_id', $class->id)
+        // Get paid payments for current month keyed by student_id
+        $paidPaymentsByStudent = Payment::where('class_id', $class->id)
             ->where('payment_month', $currentMonth)
-            ->pluck('student_id')
-            ->toArray();
+            ->get()
+            ->keyBy('student_id');
+        $paidStudentIds = $paidPaymentsByStudent->keys()->all();
+
+        // Count attended days (present / late) in current month per student
+        $monthStart = Carbon::createFromFormat('Y-m', $currentMonth)->startOfMonth()->toDateString();
+        $monthEnd = Carbon::createFromFormat('Y-m', $currentMonth)->endOfMonth()->toDateString();
+
+        $attendedDaysByStudent = Attendance::where('class_id', $class->id)
+            ->whereIn('status', ['present', 'late'])
+            ->whereBetween('date', [$monthStart, $monthEnd])
+            ->get(['student_id'])
+            ->countBy('student_id');
 
         // Available existing students not yet enrolled in this class (for quick add dropdown)
         $enrolledStudentIds = $enrollments->pluck('student_id')->toArray();
@@ -94,12 +106,23 @@ class ClassController extends Controller
 
         $totalEnrolled = $enrollments->where('status', 'active')->count();
         $paidCount = count(array_intersect($enrolledStudentIds, $paidStudentIds));
-        $pendingCount = max(0, $totalEnrolled - $paidCount);
+        $pendingCount = $enrollments
+            ->where('status', 'active')
+            ->filter(function (ClassStudent $e) use ($paidStudentIds, $attendedDaysByStudent): bool {
+                if ($e->isFreeCard() || in_array($e->student_id, $paidStudentIds, true)) {
+                    return false;
+                }
+
+                return (int) ($attendedDaysByStudent->get($e->student_id, 0)) >= ClassStudent::MIN_ATTENDANCE_DAYS_FOR_FEE;
+            })
+            ->count();
 
         return view('teacher.classes.show', [
             'classRoom' => $class,
             'enrollments' => $enrollments,
             'paidStudentIds' => $paidStudentIds,
+            'paidPaymentsByStudent' => $paidPaymentsByStudent,
+            'attendedDaysByStudent' => $attendedDaysByStudent,
             'otherStudents' => $otherStudents,
             'currentMonth' => $currentMonth,
             'totalEnrolled' => $totalEnrolled,
@@ -239,6 +262,12 @@ class ClassController extends Controller
         $uid = ClassStudent::generateUid($class->id, $student->id);
         $qrToken = ClassStudent::generateQrToken();
 
+        $feeCardType = in_array($request->input('fee_card_type'), [
+            ClassStudent::FEE_CARD_FULL,
+            ClassStudent::FEE_CARD_HALF,
+            ClassStudent::FEE_CARD_FREE,
+        ], true) ? $request->input('fee_card_type') : ClassStudent::FEE_CARD_FULL;
+
         ClassStudent::create([
             'class_id' => $class->id,
             'student_id' => $student->id,
@@ -246,9 +275,47 @@ class ClassController extends Controller
             'qr_token' => $qrToken,
             'joined_via' => 'manual',
             'status' => 'active',
+            'fee_card_type' => $feeCardType,
         ]);
 
         return back()->with('success', "Student {$student->full_name} has been enrolled successfully!");
+    }
+
+    /**
+     * Update an enrolled student's details and class fee card type (Full / Half / Free).
+     */
+    public function updateStudent(Request $request, ClassRoom $class, Student $student): RedirectResponse
+    {
+        $this->authorizeTeacher($class);
+
+        $enrollment = ClassStudent::where('class_id', $class->id)
+            ->where('student_id', $student->id)
+            ->firstOrFail();
+
+        $validated = $request->validate([
+            'full_name' => ['required', 'string', 'max:255'],
+            'gender' => ['required', 'in:male,female'],
+            'contact_number' => ['required', 'string', 'max:30'],
+            'guardian_name' => ['required', 'string', 'max:255'],
+            'guardian_phone' => ['required', 'string', 'max:30'],
+            'admission_number' => ['required', 'string', 'max:50', Rule::unique('students', 'admission_number')->ignore($student->id)],
+            'fee_card_type' => ['required', 'in:full,half,free'],
+        ]);
+
+        $student->update([
+            'full_name' => trim($validated['full_name']),
+            'gender' => $validated['gender'],
+            'contact_number' => trim($validated['contact_number']),
+            'guardian_name' => trim($validated['guardian_name']),
+            'guardian_phone' => trim($validated['guardian_phone']),
+            'admission_number' => trim($validated['admission_number']),
+        ]);
+
+        $enrollment->update([
+            'fee_card_type' => $validated['fee_card_type'],
+        ]);
+
+        return back()->with('success', "Updated {$student->full_name} ({$enrollment->feeCardLabel()}).");
     }
 
     /**

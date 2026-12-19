@@ -1,0 +1,265 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Attendance;
+use App\Models\ClassRoom;
+use App\Models\ClassStudent;
+use App\Models\Payment;
+use App\Models\Student;
+use App\Models\User;
+use Carbon\Carbon;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class AttendanceBasedFeeAndCardTypeTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $teacher;
+
+    private ClassRoom $classRoom;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->teacher = User::factory()->create([
+            'role' => 'teacher',
+            'status' => 'active',
+        ]);
+
+        $this->classRoom = ClassRoom::create([
+            'teacher_id' => $this->teacher->id,
+            'name' => 'Grade 6 Maths',
+            'grade_level' => 'Grade 6',
+            'fee_type' => 'monthly',
+            'monthly_fee' => 2000.00,
+            'registration_token' => 'test-token-123456',
+            'is_registration_open' => true,
+        ]);
+    }
+
+    private function enrollStudent(string $name, string $feeCardType = 'full', ?Carbon $enrolledAt = null): array
+    {
+        $student = Student::create([
+            'admission_number' => Student::generateAdmissionNumber($this->teacher->id),
+            'full_name' => $name,
+            'gender' => 'male',
+            'contact_number' => '0771234567',
+            'guardian_name' => 'Parent Name',
+            'guardian_phone' => '0771234567',
+        ]);
+
+        $enrollment = ClassStudent::create([
+            'class_id' => $this->classRoom->id,
+            'student_id' => $student->id,
+            'student_class_uid' => ClassStudent::generateUid($this->classRoom->id, $student->id),
+            'qr_token' => ClassStudent::generateQrToken(),
+            'joined_via' => 'manual',
+            'status' => 'active',
+            'fee_card_type' => $feeCardType,
+        ]);
+
+        if ($enrolledAt) {
+            $enrollment->forceFill(['created_at' => $enrolledAt, 'updated_at' => $enrolledAt])->save();
+        }
+
+        return [$student, $enrollment];
+    }
+
+    private function markAttendanceDays(Student $student, string $yearMonth, int $days): void
+    {
+        $start = Carbon::createFromFormat('Y-m', $yearMonth)->startOfMonth();
+        for ($i = 0; $i < $days; $i++) {
+            Attendance::create([
+                'class_id' => $this->classRoom->id,
+                'student_id' => $student->id,
+                'date' => $start->copy()->addDays($i * 2)->toDateString(),
+                'check_in_time' => '08:30:00',
+                'status' => 'present',
+                'marked_by' => $this->teacher->id,
+            ]);
+        }
+    }
+
+    public function test_newly_registered_student_with_less_than_two_days_is_not_flagged_for_reminders(): void
+    {
+        Carbon::setTestNow(Carbon::create(2026, 12, 19, 10, 0, 0));
+
+        [$newZeroDays] = $this->enrollStudent('Pinidu Nangi', 'full', Carbon::create(2026, 12, 18));
+        [$newOneDay] = $this->enrollStudent('Senadi OneDay', 'full', Carbon::create(2026, 12, 10));
+        $this->markAttendanceDays($newOneDay, '2026-12', 1);
+
+        $response = $this->actingAs($this->teacher)->get(route('teacher.fees.index', ['month' => '2026-12']));
+        $response->assertStatus(200);
+
+        $reminderQueue = $response->viewData('reminderQueue');
+        $this->assertCount(0, $reminderQueue);
+        $this->assertEquals(0, $response->viewData('pendingCount'));
+
+        Carbon::setTestNow();
+    }
+
+    public function test_student_with_two_or_more_days_attended_after_registration_is_flagged_only_for_eligible_months(): void
+    {
+        Carbon::setTestNow(Carbon::create(2026, 12, 19, 10, 0, 0));
+
+        // Registered in Dec 2026, attended 2 days in Dec -> should ONLY be flagged for Dec (NOT Nov!)
+        [$decStudent] = $this->enrollStudent('Kavindu Dec', 'full', Carbon::create(2026, 12, 1));
+        $this->markAttendanceDays($decStudent, '2026-12', 2);
+
+        // Registered in Nov 2026, attended 3 days in Nov and 4 days in Dec -> flagged for BOTH Nov and Dec
+        [$novStudent] = $this->enrollStudent('Nethmi Nov', 'full', Carbon::create(2026, 11, 2));
+        $this->markAttendanceDays($novStudent, '2026-11', 3);
+        $this->markAttendanceDays($novStudent, '2026-12', 4);
+
+        // Registered in Nov 2026, attended only 1 day in Nov and 0 in Dec -> NOT flagged at all
+        [$lowAttStudent] = $this->enrollStudent('Sahan LowAtt', 'full', Carbon::create(2026, 11, 2));
+        $this->markAttendanceDays($lowAttStudent, '2026-11', 1);
+
+        $response = $this->actingAs($this->teacher)->get(route('teacher.fees.index', ['month' => '2026-12']));
+        $response->assertStatus(200);
+
+        $queue = $response->viewData('reminderQueue')->keyBy(fn ($i) => $i->student->id);
+
+        $this->assertCount(2, $queue);
+        $this->assertFalse($queue->has($lowAttStudent->id));
+
+        // Kavindu: only Dec, not Nov
+        $this->assertFalse($queue[$decStudent->id]->last_month_unpaid);
+        $this->assertTrue($queue[$decStudent->id]->current_month_third_week_unpaid);
+        $this->assertEquals(2000.00, $queue[$decStudent->id]->amount_due);
+
+        // Nethmi: both Nov and Dec
+        $this->assertTrue($queue[$novStudent->id]->last_month_unpaid);
+        $this->assertTrue($queue[$novStudent->id]->current_month_third_week_unpaid);
+        $this->assertEquals(4000.00, $queue[$novStudent->id]->amount_due);
+
+        // Missing months check for Nethmi before Dec should include Nov (3 days), NOT lowAttStudent (1 day)
+        $nethmiMissing = Payment::missingMonthsWithAttendance($this->classRoom->id, $novStudent->id, '2026-12');
+        $this->assertCount(1, $nethmiMissing);
+        $this->assertEquals('2026-11', $nethmiMissing[0]['month']);
+        $this->assertEquals(3, $nethmiMissing[0]['attended_days']);
+
+        $lowAttMissing = Payment::missingMonthsWithAttendance($this->classRoom->id, $lowAttStudent->id, '2026-12');
+        $this->assertCount(0, $lowAttMissing);
+
+        Carbon::setTestNow();
+    }
+
+    public function test_free_card_and_half_card_students_calculate_fees_and_reminders_correctly(): void
+    {
+        Carbon::setTestNow(Carbon::create(2026, 12, 19, 10, 0, 0));
+
+        [$freeStudent] = $this->enrollStudent('Free Card Student', 'free', Carbon::create(2026, 11, 1));
+        $this->markAttendanceDays($freeStudent, '2026-11', 4);
+        $this->markAttendanceDays($freeStudent, '2026-12', 4);
+
+        [$halfStudent] = $this->enrollStudent('Half Card Student', 'half', Carbon::create(2026, 12, 1));
+        $this->markAttendanceDays($halfStudent, '2026-12', 4);
+
+        $response = $this->actingAs($this->teacher)->get(route('teacher.fees.index', ['month' => '2026-12']));
+        $response->assertStatus(200);
+
+        $queue = $response->viewData('reminderQueue');
+        $this->assertCount(1, $queue);
+        $this->assertEquals($halfStudent->id, $queue->first()->student->id);
+        $this->assertEquals(1000.00, $queue->first()->amount_due);
+        $this->assertStringContainsString('1,000.00', $queue->first()->reminder_message);
+
+        // Free card has zero missing months
+        $this->assertCount(0, Payment::missingMonthsWithAttendance($this->classRoom->id, $freeStudent->id, '2026-12'));
+
+        // Due months AJAX returns 50% effective fee for Half Card student
+        $ajax = $this->actingAs($this->teacher)->getJson(route('teacher.fees.due-months', [
+            'class_id' => $this->classRoom->id,
+            'student_id' => $halfStudent->id,
+            'month' => '2026-12',
+        ]));
+        $ajax->assertOk()
+            ->assertJson([
+                'monthly_fee' => 1000.00,
+                'fee_card_type' => 'half',
+            ]);
+
+        Carbon::setTestNow();
+    }
+
+    public function test_teacher_can_edit_student_details_and_fee_card_type_and_other_teachers_are_blocked(): void
+    {
+        [$student, $enrollment] = $this->enrollStudent('Old Name', 'full');
+
+        $response = $this->actingAs($this->teacher)->put(
+            route('teacher.classes.students.update', [$this->classRoom, $student]),
+            [
+                'full_name' => 'Updated Name',
+                'gender' => 'female',
+                'admission_number' => $student->admission_number,
+                'contact_number' => '0719998888',
+                'guardian_name' => 'Updated Parent',
+                'guardian_phone' => '0719998888',
+                'fee_card_type' => 'half',
+            ]
+        );
+
+        $response->assertRedirect();
+        $student->refresh();
+        $enrollment->refresh();
+
+        $this->assertEquals('Updated Name', $student->full_name);
+        $this->assertEquals('female', $student->gender);
+        $this->assertEquals('0719998888', $student->contact_number);
+        $this->assertEquals('half', $enrollment->fee_card_type);
+
+        // Another teacher cannot edit this student
+        $otherTeacher = User::factory()->create(['role' => 'teacher', 'status' => 'active']);
+        $this->actingAs($otherTeacher)
+            ->put(route('teacher.classes.students.update', [$this->classRoom, $student]), [
+                'full_name' => 'Hacked',
+                'gender' => 'male',
+                'admission_number' => $student->admission_number,
+                'contact_number' => '0770000000',
+                'guardian_name' => 'Hacker',
+                'guardian_phone' => '0770000000',
+                'fee_card_type' => 'free',
+            ])
+            ->assertForbidden();
+    }
+
+    public function test_teacher_can_revert_wrong_monthly_payment_from_receipt_or_ledger(): void
+    {
+        [$student] = $this->enrollStudent('Wrong Pay Student', 'full');
+
+        $payment = Payment::create([
+            'class_id' => $this->classRoom->id,
+            'student_id' => $student->id,
+            'teacher_id' => $this->teacher->id,
+            'collected_by' => $this->teacher->id,
+            'payment_type' => 'monthly',
+            'amount' => 2000.00,
+            'payment_month' => '2026-12',
+            'paid_date' => '2026-12-19',
+            'receipt_no' => 'RCP-REV-001',
+            'payment_method' => 'cash',
+        ]);
+
+        // Another teacher cannot revert this payment
+        $otherTeacher = User::factory()->create(['role' => 'teacher', 'status' => 'active']);
+        $this->actingAs($otherTeacher)
+            ->delete(route('teacher.fees.destroy', $payment))
+            ->assertForbidden();
+
+        // Owner teacher reverts from receipt page -> redirects cleanly to fee ledger for that class & month
+        $response = $this->actingAs($this->teacher)->delete(route('teacher.fees.destroy', $payment), [
+            'redirect_to' => 'fees_index',
+        ]);
+
+        $response->assertRedirect(route('teacher.fees.index', [
+            'class_id' => $this->classRoom->id,
+            'month' => '2026-12',
+        ]));
+
+        $this->assertDatabaseMissing('payments', ['id' => $payment->id]);
+    }
+}

@@ -178,6 +178,8 @@
                     @forelse($enrollments as $enrollment)
                         @php
                             $isPaid = in_array($enrollment->student_id, $paidStudentIds);
+                            $attendedDays = (int) ($attendedDaysByStudent->get($enrollment->student_id, 0));
+                            $isDue = ! $enrollment->isFreeCard() && ! $isPaid && $attendedDays >= \App\Models\ClassStudent::MIN_ATTENDANCE_DAYS_FOR_FEE;
                         @endphp
                         <tr class="hover:bg-slate-50/60 transition-colors">
                             <!-- Student Details (Clickable to view Attendance Calendar) -->
@@ -194,8 +196,13 @@
                                         </span>
                                     </div>
                                     <div>
-                                        <div class="flex items-center gap-1.5">
+                                        <div class="flex flex-wrap items-center gap-1.5">
                                             <p class="font-bold text-slate-900 text-sm group-hover:text-indigo-600 transition-colors">{{ $enrollment->student->full_name }}</p>
+                                            @if($enrollment->isFreeCard())
+                                                <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200">Free Card</span>
+                                            @elseif($enrollment->isHalfCard())
+                                                <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-50 text-amber-800 border border-amber-200">Half Card (50%)</span>
+                                            @endif
                                             <i class="fa-regular fa-calendar text-[11px] text-slate-400 group-hover:text-indigo-600 transition-colors"></i>
                                         </div>
                                         <p class="text-slate-500 text-[11px] font-mono">{{ $enrollment->student->admission_number }} &bull; {{ $enrollment->student->contact_number }}</p>
@@ -221,17 +228,48 @@
                                 @endif
                             </td>
 
-                            <!-- Fee Status Indicator (Paid vs Pending) -->
+                            <!-- Fee Status Indicator (Free Card / Paid / Due / Not Yet Due) -->
                             <td class="py-3.5 px-4">
-                                @if($isPaid)
-                                    <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800">
-                                        <i class="fa-solid fa-circle-check text-emerald-600"></i>
-                                        <span>Paid</span>
+                                @if($enrollment->isFreeCard())
+                                    <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                        <i class="fa-solid fa-gift text-emerald-600"></i>
+                                        <span>Free Card</span>
                                     </span>
-                                @else
+                                @elseif($isPaid)
+                                    @php
+                                        $currentMonthPayment = $paidPaymentsByStudent->get($enrollment->student_id);
+                                    @endphp
+                                    <div class="inline-flex items-center gap-1.5">
+                                        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800">
+                                            <i class="fa-solid fa-circle-check text-emerald-600"></i>
+                                            <span>Paid</span>
+                                        </span>
+                                        @if($currentMonthPayment)
+                                            <form action="{{ route('teacher.fees.destroy', $currentMonthPayment) }}" method="POST"
+                                                  data-confirm-title="Revert Monthly Payment?"
+                                                  data-confirm-message="This will revert the {{ $currentMonth }} payment mark and remove Receipt {{ $currentMonthPayment->receipt_no }}."
+                                                  data-confirm-item="{{ $enrollment->student->full_name }} — {{ $currentMonth }}"
+                                                  data-confirm-button="Yes, Revert Payment">
+                                                @csrf
+                                                @method('DELETE')
+                                                <button type="submit"
+                                                        class="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-[11px] font-bold border border-rose-200 inline-flex items-center gap-1 transition-colors cursor-pointer"
+                                                        title="Revert Wrong Payment Mark">
+                                                    <i class="fa-solid fa-rotate-left text-[10px]"></i>
+                                                    <span>Revert</span>
+                                                </button>
+                                            </form>
+                                        @endif
+                                    </div>
+                                @elseif($isDue)
                                     <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800">
                                         <i class="fa-solid fa-clock text-amber-600"></i>
-                                        <span>Pending</span>
+                                        <span>Due ({{ $attendedDays }}/4 days)</span>
+                                    </span>
+                                @else
+                                    <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-600 border border-slate-200">
+                                        <i class="fa-regular fa-calendar-check text-slate-400"></i>
+                                        <span>{{ $attendedDays }}/4 days (&lt;2)</span>
                                     </span>
                                 @endif
                             </td>
@@ -261,6 +299,25 @@
                                         <i class="fa-solid fa-chart-line text-amber-600"></i>
                                         <span>Marks</span>
                                     </a>
+
+                                    <!-- Edit Student & Fee Card Button -->
+                                    <button type="button"
+                                            @click="openEditStudent(@js([
+                                                'id' => $enrollment->student->id,
+                                                'full_name' => $enrollment->student->full_name,
+                                                'gender' => $enrollment->student->gender ?? 'male',
+                                                'admission_number' => $enrollment->student->admission_number,
+                                                'contact_number' => $enrollment->student->contact_number,
+                                                'guardian_name' => $enrollment->student->guardian_name,
+                                                'guardian_phone' => $enrollment->student->guardian_phone,
+                                                'fee_card_type' => $enrollment->fee_card_type ?? 'full',
+                                                'update_url' => route('teacher.classes.students.update', [$classRoom, $enrollment->student]),
+                                            ]))"
+                                            class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs border border-slate-200 transition-colors flex items-center gap-1 cursor-pointer"
+                                            title="Edit Student Details & Fee Card">
+                                        <i class="fa-solid fa-pen-to-square"></i>
+                                        <span>Edit</span>
+                                    </button>
 
                                     <!-- Print ID Pass -->
                                     <a href="{{ route('public.pass', $enrollment->qr_token) }}" target="_blank"
@@ -450,6 +507,16 @@
                     </div>
                 </template>
 
+                <!-- Fee Card Type (Applies to both New & Existing Student Enrollments) -->
+                <div class="pt-1">
+                    <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Fee Card Type (Full / Half / Free)</label>
+                    <select name="fee_card_type" class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 text-slate-800 text-sm font-semibold">
+                        <option value="full" selected>Full Card — LKR {{ number_format($classRoom->monthly_fee, 2) }} / month (100%)</option>
+                        <option value="half">Half Card — LKR {{ number_format($classRoom->monthly_fee / 2, 2) }} / month (50%)</option>
+                        <option value="free">Free Card — LKR 0.00 (Exempt from payment)</option>
+                    </select>
+                </div>
+
                 <!-- Mode 2: Select Existing Student -->
                 <template x-if="manualMode === 'existing'">
                     <div class="space-y-4">
@@ -608,6 +675,100 @@
         </div>
     </div>
 
+    <!-- Edit Student Details & Fee Card Modal -->
+    <div x-show="editStudentModal"
+         x-transition:enter="transition ease-out duration-200"
+         x-transition:enter-start="opacity-0"
+         x-transition:enter-end="opacity-100"
+         x-transition:leave="transition ease-in duration-150"
+         x-transition:leave-start="opacity-100"
+         x-transition:leave-end="opacity-0"
+         class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+         style="display: none;">
+        <div @click.away="editStudentModal = false"
+             class="w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
+            <div class="p-5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+                <div>
+                    <h3 class="text-base font-extrabold text-slate-900">Edit Student & Fee Card</h3>
+                    <p class="text-xs text-slate-500">Update student details or assign Full / Half / Free Card</p>
+                </div>
+                <button type="button" @click="editStudentModal = false" class="text-slate-400 hover:text-slate-600 p-1 cursor-pointer">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+
+            <form :action="editStudent.update_url" method="POST" class="p-6 space-y-4">
+                @csrf
+                @method('PUT')
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div class="sm:col-span-2">
+                        <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Full Name *</label>
+                        <input type="text" name="full_name" x-model="editStudent.full_name" required
+                               class="w-full px-4 py-2 rounded-xl border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 text-slate-800 text-sm">
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Admission No. *</label>
+                        <input type="text" name="admission_number" x-model="editStudent.admission_number" required
+                               class="w-full px-4 py-2 rounded-xl border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 text-slate-800 text-sm font-mono">
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Gender *</label>
+                        <select name="gender" x-model="editStudent.gender" required
+                                class="w-full px-4 py-2 rounded-xl border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 text-slate-800 text-sm">
+                            <option value="male">Male / Boy</option>
+                            <option value="female">Female / Girl</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Contact Number / WhatsApp *</label>
+                    <input type="tel" name="contact_number" x-model="editStudent.contact_number" required
+                           class="w-full px-4 py-2 rounded-xl border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 text-slate-800 text-sm">
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Guardian Name *</label>
+                        <input type="text" name="guardian_name" x-model="editStudent.guardian_name" required
+                               class="w-full px-4 py-2 rounded-xl border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 text-slate-800 text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Guardian Phone *</label>
+                        <input type="tel" name="guardian_phone" x-model="editStudent.guardian_phone" required
+                               class="w-full px-4 py-2 rounded-xl border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 text-slate-800 text-sm">
+                    </div>
+                </div>
+
+                <div class="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200">
+                    <label class="block text-xs font-bold uppercase tracking-wider text-amber-900 mb-1.5">
+                        <i class="fa-solid fa-id-badge text-amber-600 mr-1"></i> Class Fee Card Type *
+                    </label>
+                    <select name="fee_card_type" x-model="editStudent.fee_card_type" required
+                            class="w-full px-4 py-2.5 rounded-xl bg-white border border-amber-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 text-slate-800 text-sm font-bold">
+                        <option value="full">Full Card — LKR {{ number_format($classRoom->monthly_fee, 2) }} (100%)</option>
+                        <option value="half">Half Card — LKR {{ number_format($classRoom->monthly_fee / 2, 2) }} (50%)</option>
+                        <option value="free">Free Card — LKR 0.00 (No Fee / Exempt)</option>
+                    </select>
+                </div>
+
+                <div class="pt-2 flex items-center justify-end gap-2">
+                    <button type="button" @click="editStudentModal = false"
+                            class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer">
+                        Cancel
+                    </button>
+                    <button type="submit"
+                            class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-md shadow-indigo-600/20 cursor-pointer">
+                        Save Changes
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
 </div>
 
 <script>
@@ -615,6 +776,18 @@ function classDetailsManager() {
     return {
         addStudentModal: false,
         editClassModal: false,
+        editStudentModal: false,
+        editStudent: {
+            id: null,
+            full_name: '',
+            gender: 'male',
+            admission_number: '',
+            contact_number: '',
+            guardian_name: '',
+            guardian_phone: '',
+            fee_card_type: 'full',
+            update_url: ''
+        },
         manualMode: 'new',
         studentGender: 'male',
         photoPreview: null,
@@ -624,6 +797,11 @@ function classDetailsManager() {
         calendarStudentName: '',
         calendarMonth: '{{ $currentMonth }}',
         calendarHtml: '',
+
+        openEditStudent(studentData) {
+            this.editStudent = { ...studentData };
+            this.editStudentModal = true;
+        },
 
         openStudentCalendar(studentId, studentName = '', month = null) {
             this.calendarStudentId = studentId;

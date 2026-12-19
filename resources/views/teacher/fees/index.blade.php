@@ -31,6 +31,9 @@
             if (res.ok) {
                 const data = await res.json();
                 this.dueMonths = data.due_months || [];
+                if (data.monthly_fee !== undefined) {
+                    this.selectedAmount = data.monthly_fee;
+                }
             } else {
                 this.dueMonths = [];
             }
@@ -140,12 +143,7 @@
                         </span>
                     </div>
                     <p class="text-xs text-slate-600 mt-0.5">
-                        Automatically flags students unpaid for <strong>Last Month ({{ $lastMonthLabel }})</strong>
-                        @if($isThirdWeekOrLater)
-                            or <strong>Current Month ({{ $currentMonthLabel }} — 3rd Week+ Active)</strong>.
-                        @else
-                            <span class="text-slate-400">&bull; Current month ({{ $currentMonthLabel }}) reminders activate automatically from the 3rd week (15th onwards).</span>
-                        @endif
+                        Flags unpaid students <strong>registered on/before the month</strong> who attended <strong>2+ days</strong> (standard 4-day cycle) for <strong>Last Month ({{ $lastMonthLabel }})</strong> or <strong>Current Month ({{ $currentMonthLabel }})</strong>. Free Card students are excluded automatically.
                     </p>
                 </div>
             </div>
@@ -184,14 +182,19 @@
                                 </td>
                                 <td class="py-3 px-4">
                                     <div class="flex flex-wrap gap-1">
+                                        @if($item->fee_card_type === 'half')
+                                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                                Half Card (50%)
+                                            </span>
+                                        @endif
                                         @if($item->last_month_unpaid)
                                             <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800 border border-rose-200">
-                                                Last Month Unpaid ({{ $lastMonthLabel }})
+                                                Last Month ({{ $lastMonthLabel }}) &bull; {{ $item->last_month_attended }}d attended
                                             </span>
                                         @endif
                                         @if($item->current_month_third_week_unpaid)
                                             <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
-                                                3rd Week+ Current Month ({{ $currentMonthLabel }})
+                                                Current Month ({{ $currentMonthLabel }}) &bull; {{ $item->current_month_attended }}/4d attended
                                             </span>
                                         @endif
                                     </div>
@@ -274,20 +277,38 @@
 
                             <!-- Monthly Fee -->
                             <td class="py-3 px-4 font-mono font-bold text-slate-800">
-                                LKR {{ number_format($record->monthly_fee, 2) }}
+                                @if($record->is_free_card)
+                                    <span class="text-emerald-700">LKR 0.00</span>
+                                    <span class="block text-[10px] font-sans font-bold text-emerald-600">Free Card</span>
+                                @elseif($record->is_half_card)
+                                    <span>LKR {{ number_format($record->monthly_fee, 2) }}</span>
+                                    <span class="block text-[10px] font-sans font-bold text-amber-700">Half Card (50%)</span>
+                                @else
+                                    LKR {{ number_format($record->monthly_fee, 2) }}
+                                @endif
                             </td>
 
-                            <!-- Visual Status Indicator (Paid or Pending) -->
+                            <!-- Visual Status Indicator -->
                             <td class="py-3 px-4">
-                                @if($record->is_paid)
+                                @if($record->is_free_card)
+                                    <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                        <i class="fa-solid fa-gift text-emerald-600"></i>
+                                        <span>Free Card</span>
+                                    </span>
+                                @elseif($record->is_paid)
                                     <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800">
                                         <i class="fa-solid fa-circle-check text-emerald-600"></i>
                                         <span>Paid</span>
                                     </span>
-                                @else
+                                @elseif($record->is_due_for_month)
                                     <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800">
                                         <i class="fa-solid fa-clock text-amber-600"></i>
-                                        <span>Pending</span>
+                                        <span>Due ({{ $record->attended_days }}/4d)</span>
+                                    </span>
+                                @else
+                                    <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-600 border border-slate-200">
+                                        <i class="fa-regular fa-calendar-check text-slate-400"></i>
+                                        <span>Not Due ({{ $record->attended_days }}/4d)</span>
                                     </span>
                                 @endif
                             </td>
@@ -326,14 +347,17 @@
                                         </a>
 
                                         <form action="{{ route('teacher.fees.destroy', $record->payment) }}" method="POST"
-                                              data-confirm-title="Void Payment Receipt?"
-                                              data-confirm-message="This payment receipt will be permanently removed from the fee ledger and daily cash book."
-                                              data-confirm-item="Receipt {{ $record->payment->receipt_no }} — {{ $record->student->full_name }}"
-                                              data-confirm-button="Void Receipt">
+                                              data-confirm-title="Revert Monthly Payment?"
+                                              data-confirm-message="This will revert the payment mark and remove the receipt from the fee ledger and daily cash book."
+                                              data-confirm-item="Receipt {{ $record->payment->receipt_no }} — {{ $record->student->full_name }} ({{ $record->payment->payment_month }})"
+                                              data-confirm-button="Yes, Revert Payment">
                                             @csrf
                                             @method('DELETE')
-                                            <button type="submit" class="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50" title="Void Payment">
-                                                <i class="fa-solid fa-trash-can"></i>
+                                            <button type="submit"
+                                                    class="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-xs border border-rose-200 transition-colors inline-flex items-center gap-1 cursor-pointer"
+                                                    title="Revert Wrong Payment Mark">
+                                                <i class="fa-solid fa-rotate-left"></i>
+                                                <span>Revert</span>
                                             </button>
                                         </form>
                                     </div>

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -21,7 +22,77 @@ class ClassStudent extends Model
         'qr_token',
         'joined_via',
         'status',
+        'fee_card_type',
     ];
+
+    protected $attributes = [
+        'fee_card_type' => 'full',
+    ];
+
+    public const FEE_CARD_FULL = 'full';
+
+    public const FEE_CARD_HALF = 'half';
+
+    public const FEE_CARD_FREE = 'free';
+
+    public const MIN_ATTENDANCE_DAYS_FOR_FEE = 2;
+
+    public const STANDARD_MONTHLY_DAYS = 4;
+
+    public function isFreeCard(): bool
+    {
+        return $this->fee_card_type === self::FEE_CARD_FREE;
+    }
+
+    public function isHalfCard(): bool
+    {
+        return $this->fee_card_type === self::FEE_CARD_HALF;
+    }
+
+    public function isFullCard(): bool
+    {
+        return ! $this->isFreeCard() && ! $this->isHalfCard();
+    }
+
+    public function feeCardLabel(): string
+    {
+        return match ($this->fee_card_type) {
+            self::FEE_CARD_FREE => 'Free Card',
+            self::FEE_CARD_HALF => 'Half Card (50%)',
+            default => 'Full Card',
+        };
+    }
+
+    /**
+     * Compute the effective monthly fee for this student's enrollment based on their card type.
+     */
+    public function effectiveFee(?ClassRoom $classRoom = null): float
+    {
+        $class = $classRoom ?? $this->classRoom;
+        if (! $class) {
+            return 0.0;
+        }
+
+        if ($this->isFreeCard()) {
+            return 0.0;
+        }
+
+        $baseFee = (float) $class->monthly_fee;
+
+        if ($this->isHalfCard()) {
+            return round($baseFee / 2, 2);
+        }
+
+        return $baseFee;
+    }
+
+    /**
+     * Return the YYYY-MM month when this student was enrolled in the class.
+     */
+    public function registeredMonth(): string
+    {
+        return ($this->created_at ? Carbon::parse($this->created_at) : Carbon::now())->format('Y-m');
+    }
 
     public function classRoom(): BelongsTo
     {

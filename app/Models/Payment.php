@@ -158,13 +158,15 @@ class Payment extends Model
         ClassRoom $class,
         array $dueMonths,
         bool $includesLastMonth = false,
-        bool $includesThirdWeekCurrent = false
+        bool $includesThirdWeekCurrent = false,
+        ?float $customMonthlyFee = null
     ): string {
         $class->loadMissing('teacher');
 
         $studentName = $student->full_name;
         $className = $class->name;
-        $amount = number_format((float) $class->monthly_fee, 2);
+        $feeAmount = $customMonthlyFee !== null ? $customMonthlyFee : (float) $class->monthly_fee;
+        $amount = number_format($feeAmount, 2);
         $teacherName = $class->teacher?->name ?? 'ගුරුභවතා';
 
         $monthLabels = array_map(fn (string $m): string => self::sinhalaMonthLabel($m), $dueMonths);
@@ -199,14 +201,15 @@ class Payment extends Model
         ClassRoom $class,
         array $dueMonths,
         bool $includesLastMonth = false,
-        bool $includesThirdWeekCurrent = false
+        bool $includesThirdWeekCurrent = false,
+        ?float $customMonthlyFee = null
     ): ?string {
         $phone = $student->whatsapp_phone;
         if (! $phone) {
             return null;
         }
 
-        $message = self::courteousReminderMessage($student, $class, $dueMonths, $includesLastMonth, $includesThirdWeekCurrent);
+        $message = self::courteousReminderMessage($student, $class, $dueMonths, $includesLastMonth, $includesThirdWeekCurrent, $customMonthlyFee);
 
         return "https://wa.me/{$phone}?text=".rawurlencode($message);
     }
@@ -229,7 +232,7 @@ class Payment extends Model
             ->where('student_id', $studentId)
             ->first();
 
-        if (! $enrollment) {
+        if (! $enrollment || $enrollment->isFreeCard()) {
             return [];
         }
 
@@ -241,7 +244,7 @@ class Payment extends Model
             $beforeCarbon = Carbon::now()->startOfMonth();
         }
 
-        // Pull attendance dates once to count attended days per month and find earliest attendance month
+        // Pull attendance dates once to count attended days per month
         $attendanceDates = Attendance::where('class_id', $classId)
             ->where('student_id', $studentId)
             ->whereIn('status', ['present', 'late'])
@@ -250,12 +253,8 @@ class Payment extends Model
 
         $attendedCountsByMonth = $attendanceDates->countBy();
 
-        $enrollmentMonth = ($enrollment->created_at ? Carbon::parse($enrollment->created_at) : Carbon::now())->startOfMonth();
-        $earliestAttendanceMonth = $attendanceDates->isNotEmpty()
-            ? Carbon::createFromFormat('Y-m', $attendanceDates->min())->startOfMonth()
-            : $enrollmentMonth->copy();
-
-        $startMonth = $earliestAttendanceMonth->lt($enrollmentMonth) ? $earliestAttendanceMonth : $enrollmentMonth;
+        // Only evaluate months on or after the student's registration month
+        $startMonth = ($enrollment->created_at ? Carbon::parse($enrollment->created_at) : Carbon::now())->startOfMonth();
         $twelveMonthsAgo = $beforeCarbon->copy()->subMonths(12);
         if ($startMonth->lt($twelveMonthsAgo)) {
             $startMonth = $twelveMonthsAgo;
@@ -276,12 +275,14 @@ class Payment extends Model
 
         while ($cursor->lt($beforeCarbon)) {
             $monthKey = $cursor->format('Y-m');
-            if (! $paidMonths->has($monthKey)) {
+            $attendedDays = (int) ($attendedCountsByMonth->get($monthKey, 0));
+
+            if (! $paidMonths->has($monthKey) && $attendedDays >= ClassStudent::MIN_ATTENDANCE_DAYS_FOR_FEE) {
                 $dueMonths[] = [
                     'month' => $monthKey,
                     'label' => $cursor->format('F Y'),
                     'sinhala_label' => self::sinhalaMonthLabel($monthKey),
-                    'attended_days' => (int) ($attendedCountsByMonth->get($monthKey, 0)),
+                    'attended_days' => $attendedDays,
                     'attendance_url' => route('teacher.classes.students.attendance', [
                         'class' => $classId,
                         'student' => $studentId,

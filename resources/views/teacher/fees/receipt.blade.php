@@ -38,10 +38,27 @@
 
             <!-- Print Receipt -->
             <button onclick="window.print()" 
-                    class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-md shadow-indigo-600/30 flex items-center gap-1.5 transition-all">
+                    class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-md shadow-indigo-600/30 flex items-center gap-1.5 transition-all cursor-pointer">
                 <i class="fa-solid fa-print"></i>
                 <span>Print Receipt</span>
             </button>
+
+            <!-- Revert Wrong Payment -->
+            <form action="{{ route('teacher.fees.destroy', $payment) }}" method="POST"
+                  data-confirm-title="Revert Wrong Payment?"
+                  data-confirm-message="This will cancel this receipt, revert the monthly payment mark, and remove it from the cash book."
+                  data-confirm-item="Receipt {{ $payment->receipt_no }} — {{ $payment->student->full_name }} ({{ $payment->payment_month }})"
+                  data-confirm-button="Yes, Revert Payment">
+                @csrf
+                @method('DELETE')
+                <input type="hidden" name="redirect_to" value="fees_index">
+                <button type="submit"
+                        class="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold border border-rose-200 flex items-center gap-1.5 transition-all cursor-pointer"
+                        title="Revert Wrong Payment Mark">
+                    <i class="fa-solid fa-rotate-left"></i>
+                    <span>Revert</span>
+                </button>
+            </form>
         </div>
     </div>
 
