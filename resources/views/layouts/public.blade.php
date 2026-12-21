@@ -5,7 +5,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
 
-    <title>@yield('title', 'EduTrack') - Student Portal</title>
+    @php
+        $publicBrand = (isset($classRoom) && ! empty($classRoom->institute_name))
+            ? $classRoom->institute_name
+            : ((isset($classRoom) && $classRoom->teacher && ! empty($classRoom->teacher->brand_name))
+                ? $classRoom->teacher->brand_name
+                : 'Class Portal');
+    @endphp
+    <title>@yield('title', $publicBrand) - Student Portal</title>
 
     <!-- Favicon -->
     <link rel="icon" type="image/svg+xml" href="{{ asset('favicon.svg') }}">
@@ -36,7 +43,7 @@
                 <div class="w-9 h-9 rounded-xl gradient-brand flex items-center justify-center text-white shadow-md shadow-indigo-500/20">
                     <i class="fa-solid fa-graduation-cap"></i>
                 </div>
-                <span class="font-bold text-lg text-white tracking-tight">EduTrack</span>
+                <span class="font-bold text-lg text-white tracking-tight">{{ $publicBrand }}</span>
             </a>
 
             <div class="flex items-center gap-3 sm:gap-4 text-xs sm:text-sm font-medium">
@@ -63,7 +70,7 @@
     <!-- Public Footer -->
     <footer class="no-print py-6 text-center text-xs text-slate-500 border-t border-slate-800/60">
         <div class="max-w-6xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-2">
-            <span>&copy; {{ date('Y') }} EduTrack Systems. All rights reserved.</span>
+            <span>&copy; {{ date('Y') }} {{ $publicBrand }}. All rights reserved.</span>
             <div class="flex items-center gap-4">
                 <a href="{{ route('home') }}" class="hover:text-slate-400 transition-colors">Portal Home</a>
                 <a href="{{ route('register') }}" class="hover:text-slate-400 transition-colors">Teacher Register</a>

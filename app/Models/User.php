@@ -16,14 +16,77 @@ class User extends Authenticatable
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
 
+    public const THEME_PALETTES = [
+        'indigo' => [
+            'label' => 'Royal Indigo',
+            'primary' => '#4f46e5',
+            'hover' => '#4338ca',
+            'soft' => '#eef2ff',
+            'gradient' => 'linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%)',
+        ],
+        'blue' => [
+            'label' => 'Ocean Blue',
+            'primary' => '#2563eb',
+            'hover' => '#1d4ed8',
+            'soft' => '#eff6ff',
+            'gradient' => 'linear-gradient(135deg, #2563eb 0%, #0284c7 100%)',
+        ],
+        'emerald' => [
+            'label' => 'Forest Emerald',
+            'primary' => '#059669',
+            'hover' => '#047857',
+            'soft' => '#ecfdf5',
+            'gradient' => 'linear-gradient(135deg, #059669 0%, #0d9488 100%)',
+        ],
+        'teal' => [
+            'label' => 'Deep Teal',
+            'primary' => '#0d9488',
+            'hover' => '#0f766e',
+            'soft' => '#f0fdfa',
+            'gradient' => 'linear-gradient(135deg, #0d9488 0%, #0891b2 100%)',
+        ],
+        'purple' => [
+            'label' => 'Vibrant Purple',
+            'primary' => '#7c3aed',
+            'hover' => '#6d28d9',
+            'soft' => '#f5f3ff',
+            'gradient' => 'linear-gradient(135deg, #7c3aed 0%, #9333ea 100%)',
+        ],
+        'rose' => [
+            'label' => 'Crimson Rose',
+            'primary' => '#e11d48',
+            'hover' => '#be123c',
+            'soft' => '#fff1f2',
+            'gradient' => 'linear-gradient(135deg, #e11d48 0%, #db2777 100%)',
+        ],
+        'amber' => [
+            'label' => 'Warm Amber',
+            'primary' => '#d97706',
+            'hover' => '#b45309',
+            'soft' => '#fffbeb',
+            'gradient' => 'linear-gradient(135deg, #d97706 0%, #ea580c 100%)',
+        ],
+        'slate' => [
+            'label' => 'Classic Slate',
+            'primary' => '#334155',
+            'hover' => '#1e293b',
+            'soft' => '#f1f5f9',
+            'gradient' => 'linear-gradient(135deg, #334155 0%, #0f172a 100%)',
+        ],
+    ];
+
     protected $attributes = [
         'role' => 'teacher',
         'status' => 'active',
+        'theme_color' => 'indigo',
     ];
 
     protected $fillable = [
         'name',
         'email',
+        'profile_photo_path',
+        'brand_name',
+        'theme_color',
         'password',
         'role',
         'status',
@@ -90,6 +153,40 @@ class User extends Authenticatable
     public function effectiveTeacher(): ?User
     {
         return $this->isAssistant() ? $this->teacher : $this;
+    }
+
+    /**
+     * Resolve the active theme palette for this user (assistants inherit their teacher's theme).
+     *
+     * @return array{label: string, primary: string, hover: string, soft: string, gradient: string}
+     */
+    public function themePalette(): array
+    {
+        $owner = $this->effectiveTeacher() ?? $this;
+        $key = $owner->theme_color ?: 'indigo';
+
+        return self::THEME_PALETTES[$key] ?? self::THEME_PALETTES['indigo'];
+    }
+
+    public function getProfilePhotoUrlAttribute(): ?string
+    {
+        if (empty($this->profile_photo_path)) {
+            return null;
+        }
+
+        $path = ltrim($this->profile_photo_path, '/');
+        if (str_starts_with($path, 'storage/')) {
+            $path = substr($path, 8);
+        }
+
+        return asset('storage/'.$path);
+    }
+
+    public function displayBrandName(): string
+    {
+        $owner = $this->effectiveTeacher() ?? $this;
+
+        return trim((string) ($owner->brand_name ?: '')) ?: 'Class Portal';
     }
 
     public function teacher(): BelongsTo

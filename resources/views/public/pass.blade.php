@@ -48,17 +48,18 @@
         $shortId = str_pad((string) $student->id, 4, '0', STR_PAD_LEFT);
         $gradeNumber = preg_replace('/^grade\s*/i', '', trim((string) $classRoom->grade_level));
         $issuedDate = ($enrollment->created_at ?? now())->format('M Y');
-        $portalName = config('app.name', 'EduTrack');
-        $portalDomain = parse_url(config('app.url'), PHP_URL_HOST) ?: 'edutrack.lk';
+        $portalName = $classRoom->institute_name ?: ($classRoom->teacher?->brand_name ?: ($classRoom->teacher?->name ?: 'Student Pass'));
+        $portalDomain = parse_url(config('app.url'), PHP_URL_HOST) ?: 'class.jsoftcloud.com';
+        $cardPalette = $classRoom->teacher ? $classRoom->teacher->themePalette() : \App\Models\User::THEME_PALETTES['indigo'];
     @endphp
 
     <!-- PRINT & DISPLAY PASS (Exact 3.7in x 2.6in Horizontal ID Card) -->
     <div class="id-card-print-area flex justify-center">
         <div class="id-card-container bg-white text-slate-900 rounded-2xl shadow-2xl border border-slate-200 p-[0.16in] flex flex-col justify-between relative overflow-hidden select-none">
 
-            <!-- Top EduTrack Brand Header Banner (Distinct Deep Indigo-Violet Gradient + Pill Badge) -->
+            <!-- Top Brand Header Banner (Uses Teacher's Selected Theme Color) -->
             <div class="w-full rounded-xl px-3 py-1.5 flex items-center justify-between gap-2 shrink-0 text-white shadow-2xs"
-                 style="background: linear-gradient(135deg, #312e81 0%, #4f46e5 55%, #7c3aed 100%) !important; -webkit-print-color-adjust: exact; print-color-adjust: exact;">
+                 style="background: {{ $cardPalette['gradient'] }} !important; -webkit-print-color-adjust: exact; print-color-adjust: exact;">
                 <div class="flex items-center gap-2 min-w-0">
                     <div class="w-5 h-5 rounded-md bg-white/15 border border-white/25 flex items-center justify-center text-[10px] shrink-0">
                         <i class="fa-solid fa-graduation-cap"></i>

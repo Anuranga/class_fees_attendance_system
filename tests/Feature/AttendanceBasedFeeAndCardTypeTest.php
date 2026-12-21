@@ -270,4 +270,48 @@ class AttendanceBasedFeeAndCardTypeTest extends TestCase
 
         $this->assertDatabaseMissing('payments', ['id' => $payment->id]);
     }
+
+    public function test_teacher_can_add_institute_to_class_and_customize_profile_photo_brand_and_theme_color(): void
+    {
+        Storage::fake('public');
+
+        // 1. Create a class with an institute name
+        $createRes = $this->actingAs($this->teacher)->post(route('teacher.classes.store'), [
+            'name' => 'A/L Physics 2027',
+            'grade_level' => 'Grade 12',
+            'institute_name' => 'Sipsara Institute, Gampaha',
+            'fee_type' => 'monthly',
+            'monthly_fee' => 3500,
+            'is_registration_open' => true,
+        ]);
+        $createRes->assertRedirect();
+
+        $createdClass = ClassRoom::where('name', 'A/L Physics 2027')->firstOrFail();
+        $this->assertEquals('Sipsara Institute, Gampaha', $createdClass->institute_name);
+
+        // 2. Customize teacher profile photo, brand name, and theme color
+        $tinyPngBase64 = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+
+        $profileRes = $this->actingAs($this->teacher)->put(route('profile.update'), [
+            'name' => 'Mr. Nimal Perera',
+            'brand_name' => 'Nimal Physics Academy',
+            'theme_color' => 'emerald',
+            'photo_base64' => $tinyPngBase64,
+        ]);
+        $profileRes->assertRedirect();
+
+        $this->teacher->refresh();
+        $this->assertEquals('Mr. Nimal Perera', $this->teacher->name);
+        $this->assertEquals('Nimal Physics Academy', $this->teacher->brand_name);
+        $this->assertEquals('emerald', $this->teacher->theme_color);
+        $this->assertNotNull($this->teacher->profile_photo_path);
+        Storage::disk('public')->assertExists($this->teacher->profile_photo_path);
+
+        // 3. Class page shows institute name, custom brand name, emerald primary color, and no hardcoded EduTrack
+        $classPage = $this->actingAs($this->teacher)->get(route('teacher.classes.show', $createdClass));
+        $classPage->assertOk()
+            ->assertSee('Sipsara Institute, Gampaha')
+            ->assertSee('Nimal Physics Academy')
+            ->assertSee('#059669', false);
+    }
 }

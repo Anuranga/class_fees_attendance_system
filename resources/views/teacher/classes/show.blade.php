@@ -17,6 +17,13 @@
                     {{ $classRoom->grade_level }}
                 </span>
 
+                @if($classRoom->institute_name)
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-100 text-slate-700 border border-slate-200">
+                        <i class="fa-solid fa-building-columns text-indigo-500 text-[10px]"></i>
+                        <span>{{ $classRoom->institute_name }}</span>
+                    </span>
+                @endif
+
                 @if($classRoom->is_registration_open)
                     <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
                         <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
@@ -581,6 +588,12 @@
                 <div>
                     <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Class Name *</label>
                     <input type="text" name="name" value="{{ $classRoom->name }}" required
+                           class="w-full px-4 py-2 rounded-xl border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 text-slate-800 text-sm">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Institute / Hall Name (Optional)</label>
+                    <input type="text" name="institute_name" value="{{ $classRoom->institute_name }}" placeholder="e.g. Sipsara Institute, Gampaha"
                            class="w-full px-4 py-2 rounded-xl border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 text-slate-800 text-sm">
                 </div>
 

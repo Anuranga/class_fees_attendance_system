@@ -118,7 +118,9 @@
                         <div class="w-8 h-8 rounded-lg gradient-brand flex items-center justify-center text-white text-sm font-bold shadow-xs">
                             <i class="fa-solid fa-graduation-cap"></i>
                         </div>
-                        <span class="text-lg font-black text-slate-900 tracking-tight">EduTrack Academy</span>
+                        <span class="text-lg font-black text-slate-900 tracking-tight">
+                            {{ $payment->classRoom->institute_name ?: ($payment->classRoom->teacher?->brand_name ?: $payment->classRoom->name) }}
+                        </span>
                     </div>
                     <p class="text-xs text-slate-500">Official Cash Payment Acknowledgement</p>
                 </div>

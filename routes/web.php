@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\PublicRegistrationController;
 use App\Http\Controllers\Teacher\AssistantController as TeacherAssistantController;
 use App\Http\Controllers\Teacher\AttendanceController as TeacherAttendanceController;
@@ -35,13 +36,29 @@ Route::get('/student/lookup', [PublicRegistrationController::class, 'lookup'])->
 
 // Direct / Fallback route for uploaded student photos (ensures images always display even if server symlink is missing)
 Route::get('/storage/students/{filename}', function (string $filename) {
-    $path = 'students/'.$filename;
+    $safe = basename($filename);
+    $path = 'students/'.$safe;
     if (Storage::disk('public')->exists($path)) {
         return Storage::disk('public')->response($path);
     }
 
     abort(404);
-})->where('filename', '.*')->name('storage.students');
+})->where('filename', '[A-Za-z0-9._-]+')->name('storage.students');
+
+Route::get('/storage/profiles/{filename}', function (string $filename) {
+    $safe = basename($filename);
+    $path = 'profiles/'.$safe;
+    if (Storage::disk('public')->exists($path)) {
+        return Storage::disk('public')->response($path);
+    }
+
+    abort(404);
+})->where('filename', '[A-Za-z0-9._-]+')->name('storage.profiles');
+
+Route::middleware('auth')->group(function () {
+    Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
+    Route::put('/profile', [ProfileController::class, 'update'])->name('profile.update');
+});
 
 /*
 |--------------------------------------------------------------------------

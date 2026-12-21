@@ -49,6 +49,12 @@
                     </div>
 
                     <h3 class="text-lg font-bold text-slate-900 leading-snug">{{ $class->name }}</h3>
+                    @if($class->institute_name)
+                        <p class="text-xs font-semibold text-slate-600 mt-0.5 flex items-center gap-1.5">
+                            <i class="fa-solid fa-building-columns text-indigo-500 text-[11px]"></i>
+                            <span>{{ $class->institute_name }}</span>
+                        </p>
+                    @endif
                     <p class="text-xs font-semibold text-emerald-600 mt-1">
                         LKR {{ number_format($class->monthly_fee, 2) }} 
                         <span class="text-slate-400 font-normal">/ {{ $class->isDailyFee() ? 'session' : 'month' }}</span>
@@ -189,6 +195,12 @@
                 <div>
                     <label for="name" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Class Name *</label>
                     <input type="text" id="name" name="name" required placeholder="e.g. Pure Mathematics 2026 Batch"
+                           class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 text-slate-800 text-sm">
+                </div>
+
+                <div>
+                    <label for="institute_name" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Institute / Hall Name (Optional)</label>
+                    <input type="text" id="institute_name" name="institute_name" placeholder="e.g. Sipsara Institute, Gampaha"
                            class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 text-slate-800 text-sm">
                 </div>
 

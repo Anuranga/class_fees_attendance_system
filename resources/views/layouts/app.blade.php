@@ -1,3 +1,7 @@
+@php
+    $activePalette = Auth::check() ? Auth::user()->themePalette() : \App\Models\User::THEME_PALETTES['indigo'];
+    $portalBrand = Auth::check() ? Auth::user()->displayBrandName() : 'Class Portal';
+@endphp
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="h-full bg-slate-50">
 <head>
@@ -5,10 +9,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <meta name="theme-color" content="#4f46e5">
+    <meta name="theme-color" content="{{ $activePalette['primary'] }}">
     <meta name="csrf-token" content="{{ csrf_token() }}">
 
-    <title>@yield('title', 'Dashboard') - {{ config('app.name', 'EduTrack') }}</title>
+    <title>@yield('title', 'Dashboard') - {{ $portalBrand }}</title>
 
     <!-- Favicon -->
     <link rel="icon" type="image/svg+xml" href="{{ asset('favicon.svg') }}">
@@ -26,7 +30,18 @@
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 
     <style>
+        :root {
+            --brand-primary: {{ $activePalette['primary'] }};
+            --brand-hover: {{ $activePalette['hover'] }};
+            --brand-soft: {{ $activePalette['soft'] }};
+            --brand-gradient: {{ $activePalette['gradient'] }};
+        }
         body { font-family: 'Plus Jakarta Sans', sans-serif; }
+        .gradient-brand { background: var(--brand-gradient) !important; }
+        .bg-indigo-600 { background-color: var(--brand-primary) !important; }
+        .hover\:bg-indigo-500:hover, .hover\:bg-indigo-700:hover { background-color: var(--brand-hover) !important; }
+        .text-indigo-600, .text-indigo-700 { color: var(--brand-primary) !important; }
+        .bg-indigo-50 { background-color: var(--brand-soft) !important; }
     </style>
     @stack('styles')
 </head>
@@ -55,15 +70,15 @@
                     <div class="w-10 h-10 rounded-xl gradient-brand flex items-center justify-center text-white shadow-lg shadow-indigo-500/30 group-hover:scale-105 transition-transform">
                         <i class="fa-solid fa-graduation-cap text-lg"></i>
                     </div>
-                    <div>
-                        <span class="font-extrabold text-lg text-white tracking-tight flex items-center gap-1.5">
-                            EduTrack 
+                    <div class="min-w-0">
+                        <span class="font-extrabold text-base text-white tracking-tight flex items-center gap-1.5">
+                            <span class="truncate max-w-[125px]">{{ $portalBrand }}</span>
                             @if(Auth::user()->isAdmin())
-                                <span class="text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">Admin</span>
+                                <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 shrink-0">Admin</span>
                             @elseif(Auth::user()->isAssistant())
-                                <span class="text-xs font-semibold px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">Assistant</span>
+                                <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 shrink-0">Assistant</span>
                             @else
-                                <span class="text-xs font-semibold px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">Teacher</span>
+                                <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 shrink-0">Teacher</span>
                             @endif
                         </span>
                         <p class="text-xs text-slate-400">Attendance & Fee Portal</p>
@@ -74,20 +89,28 @@
                 </button>
             </div>
 
-            <!-- User Info Capsule -->
-            <div class="px-6 py-4 mx-4 my-4 rounded-xl bg-slate-800/60 border border-slate-700/50 flex items-center gap-3">
-                <div class="w-10 h-10 rounded-full bg-gradient-to-tr from-indigo-500 to-purple-600 flex items-center justify-center text-white font-bold text-sm shadow">
-                    {{ strtoupper(substr(Auth::user()->name, 0, 2)) }}
-                </div>
+            <!-- User Info Capsule (Click to Edit Profile Picture & Theme Color) -->
+            <a href="{{ route('profile.edit') }}"
+               class="px-4 py-3.5 mx-4 my-4 rounded-xl bg-slate-800/60 hover:bg-slate-800 border border-slate-700/50 flex items-center gap-3 transition-colors group"
+               title="Edit Profile Picture & Theme Color">
+                @if(Auth::user()->profile_photo_url)
+                    <img src="{{ Auth::user()->profile_photo_url }}" alt="{{ Auth::user()->name }}"
+                         class="w-10 h-10 rounded-full object-cover border border-slate-600 shadow shrink-0">
+                @else
+                    <div class="w-10 h-10 rounded-full gradient-brand flex items-center justify-center text-white font-bold text-sm shadow shrink-0">
+                        {{ strtoupper(substr(Auth::user()->name, 0, 2)) }}
+                    </div>
+                @endif
                 <div class="flex-1 min-w-0">
                     <p class="text-sm font-semibold text-white truncate">{{ Auth::user()->name }}</p>
                     @if(Auth::user()->isAssistant() && Auth::user()->teacher)
                         <p class="text-[11px] text-cyan-400 truncate">Assistant to {{ Auth::user()->teacher->name }}</p>
                     @else
-                        <p class="text-xs text-slate-400 truncate">{{ Auth::user()->email }}</p>
+                        <p class="text-[11px] text-slate-400 truncate">Edit Profile & Theme</p>
                     @endif
                 </div>
-            </div>
+                <i class="fa-solid fa-palette text-xs text-slate-400 group-hover:text-white shrink-0"></i>
+            </a>
 
             <!-- Navigation Links -->
             <nav class="flex-1 px-4 space-y-1.5 overflow-y-auto">
@@ -279,7 +302,7 @@
 
             <!-- Footer -->
             <footer class="py-4 px-6 border-t border-slate-200/80 bg-white text-center text-xs text-slate-500 hidden sm:block">
-                &copy; {{ date('Y') }} EduTrack - Student Attendance & Fee Collection Management System.
+                &copy; {{ date('Y') }} {{ $portalBrand }} - Student Attendance & Fee Collection System.
             </footer>
 
             <!-- Mobile Bottom Navigation Bar (Phone Friendly) -->
@@ -461,12 +484,76 @@
                         const formToSubmit = pendingForm;
                         this.open = false;
                         pendingForm = null;
+                        try {
+                            sessionStorage.setItem('portal_scroll_restore', JSON.stringify({
+                                url: window.location.pathname + window.location.search,
+                                y: window.scrollY || window.pageYOffset || 0
+                            }));
+                        } catch (e) {}
                         HTMLFormElement.prototype.submit.call(formToSubmit);
                     }
                 }
             };
         }
+
+        // Preserve exact scroll position on same-page form submissions (e.g. Manual Attendance, Tute Toggle, Fee Revert)
+        (function () {
+            const STORAGE_KEY = 'portal_scroll_restore';
+
+            document.addEventListener('submit', function (event) {
+                const form = event.target;
+                if (!(form instanceof HTMLFormElement)) return;
+                const method = (form.getAttribute('method') || 'GET').toUpperCase();
+                if (method === 'GET') return;
+                try {
+                    sessionStorage.setItem(STORAGE_KEY, JSON.stringify({
+                        url: window.location.pathname + window.location.search,
+                        y: window.scrollY || window.pageYOffset || 0
+                    }));
+                } catch (e) {}
+            }, false);
+
+            function restoreScrollIfMatching() {
+                try {
+                    const raw = sessionStorage.getItem(STORAGE_KEY);
+                    if (!raw) return;
+                    const data = JSON.parse(raw);
+                    const currentUrl = window.location.pathname + window.location.search;
+                    if (data && data.url === currentUrl && typeof data.y === 'number' && data.y > 0) {
+                        window.scrollTo({ top: data.y, left: 0, behavior: 'instant' });
+                        requestAnimationFrame(() => window.scrollTo({ top: data.y, left: 0, behavior: 'instant' }));
+                    }
+                    sessionStorage.removeItem(STORAGE_KEY);
+                } catch (e) {}
+            }
+
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', restoreScrollIfMatching);
+            } else {
+                restoreScrollIfMatching();
+            }
+        })();
     </script>
+
+    <!-- Floating Bottom-Right Toast Notification (Visible even when scrolled down) -->
+    @if(session('success') || session('info'))
+        <div x-data="{ show: true }"
+             x-init="setTimeout(() => show = false, 3800)"
+             x-show="show"
+             x-transition:enter="transition ease-out duration-200"
+             x-transition:enter-start="opacity-0 translate-y-3"
+             x-transition:enter-end="opacity-100 translate-y-0"
+             x-transition:leave="transition ease-in duration-150"
+             x-transition:leave-start="opacity-100 translate-y-0"
+             x-transition:leave-end="opacity-0 translate-y-3"
+             class="no-print fixed bottom-20 lg:bottom-6 right-4 z-50 max-w-sm rounded-xl px-4 py-3 shadow-xl border flex items-center gap-2.5 text-xs font-bold {{ session('success') ? 'bg-emerald-600 text-white border-emerald-500' : 'bg-slate-900 text-white border-slate-700' }}">
+            <i class="fa-solid {{ session('success') ? 'fa-circle-check' : 'fa-circle-info' }} text-sm shrink-0"></i>
+            <span class="flex-1">{{ session('success') ?? session('info') }}</span>
+            <button type="button" @click="show = false" class="text-white/80 hover:text-white cursor-pointer">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+        </div>
+    @endif
 
     @stack('scripts')
 </body>

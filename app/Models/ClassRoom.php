@@ -24,6 +24,7 @@ class ClassRoom extends Model
         'teacher_id',
         'name',
         'grade_level',
+        'institute_name',
         'fee_type',
         'monthly_fee',
         'registration_token',

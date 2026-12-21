@@ -252,7 +252,7 @@ class AttendanceController extends Controller
         if ($status === 'delete' || $status === 'absent') {
             Attendance::where('class_id', $class->id)
                 ->where('student_id', $studentId)
-                ->where('date', $date)
+                ->whereDate('date', $date)
                 ->delete();
 
             return back()->with('info', 'Attendance record cleared/marked as absent.');
