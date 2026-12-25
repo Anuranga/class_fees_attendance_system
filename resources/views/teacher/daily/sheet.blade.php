@@ -457,16 +457,29 @@
                                     </span>
                                 </td>
                                 <td class="py-3 px-4 text-right print:hidden">
-                                    <form action="{{ route('teacher.attendance.manual', $enrollment->classRoom) }}" method="POST" class="inline">
-                                        @csrf
-                                        <input type="hidden" name="student_id" value="{{ $enrollment->student_id }}">
-                                        <input type="hidden" name="date" value="{{ $selectedDate }}">
-                                        <input type="hidden" name="status" value="present">
-                                        <button type="submit" class="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-bold text-[11px] inline-flex items-center gap-1 transition-colors cursor-pointer">
-                                            <i class="fa-solid fa-check text-[10px]"></i>
-                                            <span>Mark Present</span>
-                                        </button>
-                                    </form>
+                                    @php
+                                        $absentWaUrl = $enrollment->student->absentFollowUpWhatsappUrl($enrollment->classRoom, $selectedDate);
+                                    @endphp
+                                    <div class="inline-flex items-center justify-end gap-1.5">
+                                        @if($absentWaUrl)
+                                            <a href="{{ $absentWaUrl }}" target="_blank" rel="noopener noreferrer"
+                                               class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] inline-flex items-center gap-1 shadow-xs transition-colors"
+                                               title="Send encouraging Sinhala WhatsApp message to participate in the next class">
+                                                <i class="fa-brands fa-whatsapp text-xs"></i>
+                                                <span>Absent Msg</span>
+                                            </a>
+                                        @endif
+                                        <form action="{{ route('teacher.attendance.manual', $enrollment->classRoom) }}" method="POST" class="inline">
+                                            @csrf
+                                            <input type="hidden" name="student_id" value="{{ $enrollment->student_id }}">
+                                            <input type="hidden" name="date" value="{{ $selectedDate }}">
+                                            <input type="hidden" name="status" value="present">
+                                            <button type="submit" class="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-bold text-[11px] inline-flex items-center gap-1 transition-colors cursor-pointer">
+                                                <i class="fa-solid fa-check text-[10px]"></i>
+                                                <span>Mark Present</span>
+                                            </button>
+                                        </form>
+                                    </div>
                                 </td>
                             </tr>
                         @empty

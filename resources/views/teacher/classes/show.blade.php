@@ -59,6 +59,12 @@
                 <span>Paper Marks & Graphs</span>
             </a>
 
+            <button type="button" @click="openClassWhatsapp()"
+                    class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-md shadow-emerald-600/30 flex items-center gap-2 transition-all cursor-pointer">
+                <i class="fa-brands fa-whatsapp text-sm"></i>
+                <span>Class WhatsApp</span>
+            </button>
+
             <button @click="addStudentModal = true" 
                     class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-md shadow-indigo-600/30 flex items-center gap-2 transition-all">
                 <i class="fa-solid fa-user-plus"></i>
@@ -824,6 +830,111 @@
         </div>
     </div>
 
+    <!-- Common Class WhatsApp Message Modal -->
+    <div x-show="classWhatsappModal"
+         x-transition:enter="transition ease-out duration-200"
+         x-transition:enter-start="opacity-0"
+         x-transition:enter-end="opacity-100"
+         x-transition:leave="transition ease-in duration-150"
+         x-transition:leave-start="opacity-100"
+         x-transition:leave-end="opacity-0"
+         class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+         style="display: none;">
+        <div @click.away="classWhatsappModal = false"
+             class="w-full max-w-2xl bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
+            <div class="p-5 border-b border-slate-200 flex items-center justify-between bg-emerald-50/70">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center text-lg shadow-xs">
+                        <i class="fa-brands fa-whatsapp"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-base font-extrabold text-slate-900">Class Common WhatsApp Message</h3>
+                        <p class="text-xs text-slate-600">Send a common notice to <strong>{{ $classRoom->name }}</strong> students or copy for your WhatsApp group</p>
+                    </div>
+                </div>
+                <button type="button" @click="classWhatsappModal = false" class="text-slate-400 hover:text-slate-600 p-1 cursor-pointer">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+
+            <div class="p-5 space-y-4 max-h-[78vh] overflow-y-auto">
+                <!-- Quick Sinhala Templates -->
+                <div>
+                    <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Quick Sinhala Templates</label>
+                    <div class="flex flex-wrap gap-1.5">
+                        <button type="button" @click="applyWhatsappTemplate('notice')"
+                                class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 border border-slate-200 text-xs font-bold transition-colors cursor-pointer">
+                            📢 පොදු දැනුම්දීම
+                        </button>
+                        <button type="button" @click="applyWhatsappTemplate('next_class')"
+                                class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 border border-slate-200 text-xs font-bold transition-colors cursor-pointer">
+                            📅 ඊළඟ පන්තිය මතක් කිරීම
+                        </button>
+                        <button type="button" @click="applyWhatsappTemplate('absent')"
+                                class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-amber-50 text-slate-700 hover:text-amber-800 border border-slate-200 text-xs font-bold transition-colors cursor-pointer">
+                            📚 නොපැමිණි සිසුන් සඳහා
+                        </button>
+                        <button type="button" @click="applyWhatsappTemplate('paper')"
+                                class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-purple-50 text-slate-700 hover:text-purple-700 border border-slate-200 text-xs font-bold transition-colors cursor-pointer">
+                            📝 ප්‍රශ්න පත්‍ර / විභාග දැනුම්දීම
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Message Textarea -->
+                <div>
+                    <div class="flex items-center justify-between mb-1.5">
+                        <label class="block text-xs font-bold uppercase tracking-wider text-slate-600">Message Text (Sinhala / English)</label>
+                        <button type="button"
+                                @click="navigator.clipboard.writeText(broadcastMessage); copiedBroadcast = true; setTimeout(() => copiedBroadcast = false, 2500)"
+                                class="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer">
+                            <i :class="copiedBroadcast ? 'fa-solid fa-check text-emerald-400' : 'fa-solid fa-copy'"></i>
+                            <span x-text="copiedBroadcast ? 'Copied for Group!' : 'Copy for WhatsApp Group'"></span>
+                        </button>
+                    </div>
+                    <textarea x-model="broadcastMessage" rows="6"
+                              class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 text-slate-800 text-xs leading-relaxed"></textarea>
+                </div>
+
+                <!-- Send Individually to Students -->
+                <div class="border-t border-slate-200 pt-4">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-xs font-extrabold text-slate-800">Send to Individual Students ({{ $enrollments->filter(fn ($e) => $e->student->hasWhatsappNumber())->count() }} with WhatsApp)</span>
+                        <span class="text-[11px] font-bold text-emerald-700" x-show="sentStudentIds.length > 0" x-text="sentStudentIds.length + ' sent'"></span>
+                    </div>
+
+                    <div class="divide-y divide-slate-100 max-h-56 overflow-y-auto border border-slate-200 rounded-xl">
+                        @forelse($enrollments as $enrollment)
+                            @php
+                                $waPhone = $enrollment->student->whatsapp_phone;
+                            @endphp
+                            <div class="px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs hover:bg-slate-50">
+                                <div class="min-w-0">
+                                    <p class="font-bold text-slate-900 truncate">{{ $enrollment->student->full_name }}</p>
+                                    <p class="text-[11px] text-slate-400 font-mono">{{ $enrollment->student->contact_number ?: $enrollment->student->guardian_phone ?: 'No phone' }}</p>
+                                </div>
+                                @if($waPhone)
+                                    <a :href="'https://wa.me/{{ $waPhone }}?text=' + encodeURIComponent(broadcastMessage)"
+                                       target="_blank" rel="noopener noreferrer"
+                                       @click="if (!sentStudentIds.includes({{ $enrollment->student_id }})) sentStudentIds.push({{ $enrollment->student_id }})"
+                                       class="px-3 py-1.5 rounded-lg font-bold text-xs inline-flex items-center gap-1.5 transition-colors shrink-0"
+                                       :class="sentStudentIds.includes({{ $enrollment->student_id }}) ? 'bg-emerald-100 text-emerald-800 border border-emerald-200' : 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-xs'">
+                                        <i :class="sentStudentIds.includes({{ $enrollment->student_id }}) ? 'fa-solid fa-check' : 'fa-brands fa-whatsapp'"></i>
+                                        <span x-text="sentStudentIds.includes({{ $enrollment->student_id }}) ? 'Sent' : 'Send'"></span>
+                                    </a>
+                                @else
+                                    <span class="text-[11px] text-slate-400 italic">No WhatsApp #</span>
+                                @endif
+                            </div>
+                        @empty
+                            <div class="p-4 text-center text-xs text-slate-400">No students enrolled yet.</div>
+                        @endforelse
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
 </div>
 
 <script>
@@ -832,6 +943,10 @@ function classDetailsManager() {
         addStudentModal: false,
         editClassModal: false,
         editStudentModal: false,
+        classWhatsappModal: false,
+        broadcastMessage: '',
+        copiedBroadcast: false,
+        sentStudentIds: [],
         editStudent: {
             id: null,
             full_name: '',
@@ -868,6 +983,29 @@ function classDetailsManager() {
             if (camEl) camEl.value = '';
             if (b64El) b64El.value = '';
             this.editStudentModal = true;
+        },
+
+        openClassWhatsapp() {
+            if (!this.broadcastMessage) {
+                this.applyWhatsappTemplate('notice');
+            }
+            this.classWhatsappModal = true;
+        },
+
+        applyWhatsappTemplate(type) {
+            const className = @js($classRoom->name);
+            const institutePart = @js($classRoom->institute_name ? ' (' . $classRoom->institute_name . ')' : '');
+            const teacherName = @js($classRoom->teacher?->name ?? 'ගුරුභවතා');
+
+            if (type === 'next_class') {
+                this.broadcastMessage = `📅 *පන්ති පැමිණීම පිළිබඳ දැනුම්දීමයි*\n\nආදරණීය දෙමාපියන් සහ සිසු දරුවන් වෙත,\n\n*${className}*${institutePart} පන්තිය සුපුරුදු පරිදි ඉදිරි පන්ති දිනයේදී පැවැත්වේ. අවශ්‍ය පොත්පත් සහ නිබන්ධන සමඟ නියමිත වේලාවට සහභාගී වන ලෙස කාරුණිකව දැනුම් දෙමු.\n\n👨‍🏫 ගුරුභවතා: ${teacherName}\nස්තූතියි! 🙏`;
+            } else if (type === 'absent') {
+                this.broadcastMessage = `📚 *පන්ති පැමිණීම පිළිබඳ කාරුණික සිහිකැඳවීමයි*\n\nආදරණීය දෙමාපියන් සහ සිසු දරුවන් වෙත,\n\nපසුගිය *${className}*${institutePart} පන්තියට සහභාගී වීමට නොහැකි වූ සිසු දරුවන්, අධ්‍යාපන කටයුතු අතපසු නොවී සාර්ථකව ඉදිරියට ගෙන යාම සඳහා ඉදිරි පන්ති දිනයේදී අනිවාර්යයෙන්ම සහභාගී වීමට උත්සාහ කරන ලෙස ආදරයෙන් දැනුම් දෙමු.\n\n👨‍🏫 ගුරුභවතා: ${teacherName}\nසාර්ථක අධ්‍යාපන ගමනකට සුභ පැතුම්! 🙏`;
+            } else if (type === 'paper') {
+                this.broadcastMessage = `📝 *ප්‍රශ්න පත්‍ර / ඇගයීම් දැනුම්දීමයි*\n\nආදරණීය දෙමාපියන් සහ සිසු දරුවන් වෙත,\n\n*${className}*${institutePart} පන්තියේ ඉදිරි දිනයේදී විශේෂ ප්‍රශ්න පත්‍ර ඇගයීමක් පැවැත්වේ. සියලුම සිසු දරුවන් ඒ සඳහා හොඳින් සූදානම් වී නියමිත වේලාවට පැමිණෙන ලෙස දැනුම් දෙමු.\n\n👨‍🏫 ගුරුභවතා: ${teacherName}\nසුභ පැතුම්! 🙏`;
+            } else {
+                this.broadcastMessage = `📢 *විශේෂ දැනුම්දීමයි - ${className}*${institutePart}\n\nආදරණීය දෙමාපියන් සහ සිසු දරුවන් වෙත,\n\n(ඔබගේ පණිවිඩය මෙහි සටහන් කරන්න...)\n\n👨‍🏫 ගුරුභවතා: ${teacherName}\nස්තූතියි! 🙏`;
+            }
         },
 
         openStudentCalendar(studentId, studentName = '', month = null) {

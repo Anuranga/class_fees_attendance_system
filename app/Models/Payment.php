@@ -111,6 +111,8 @@ class Payment extends Model
         $this->loadMissing(['student', 'classRoom.teacher']);
 
         $studentName = $this->student?->full_name ?? 'ශිෂ්‍යයා';
+        $studentPossessive = $this->student ? $this->student->sinhalaStudentPossessive() : 'සිසුවාගේ';
+        $salutation = $this->student ? $this->student->sinhalaSalutation() : 'ආදරණීය දෙමාපිය / ශිෂ්‍යයා වෙත';
         $className = $this->classRoom?->name ?? 'පන්තිය';
         $amount = number_format((float) $this->amount, 2);
         $receiptNo = $this->receipt_no;
@@ -125,8 +127,8 @@ class Payment extends Model
         }
 
         return "✅ *පන්ති ගාස්තු ගෙවීමේ රිසිට්පත*\n\n"
-            ."ආදරණීය දෙමාපිය / ශිෂ්‍යයා වෙත,\n\n"
-            ."*{$studentName}* සිසුවාගේ *{$className}* පන්තිය සඳහා {$periodSentence} ලෙස *රු. {$amount}* මුදලක් සාර්ථකව ලැබුණු බව ගෞරවයෙන් දැනුම් දෙමු.\n\n"
+            ."{$salutation},\n\n"
+            ."*{$studentName}* {$studentPossessive} *{$className}* පන්තිය සඳහා {$periodSentence} ලෙස *රු. {$amount}* මුදලක් සාර්ථකව ලැබුණු බව ගෞරවයෙන් දැනුම් දෙමු.\n\n"
             ."📄 රිසිට්පත් අංකය: {$receiptNo}\n"
             ."📅 දිනය: {$paidDateStr}\n"
             ."👨‍🏫 ගුරුභවතා: {$teacherName}\n\n"
@@ -164,6 +166,8 @@ class Payment extends Model
         $class->loadMissing('teacher');
 
         $studentName = $student->full_name;
+        $studentPossessive = $student->sinhalaStudentPossessive();
+        $salutation = $student->sinhalaSalutation();
         $className = $class->name;
         $feeAmount = $customMonthlyFee !== null ? $customMonthlyFee : (float) $class->monthly_fee;
         $amount = number_format($feeAmount, 2);
@@ -173,18 +177,18 @@ class Payment extends Model
         $monthsText = implode(' සහ ', $monthLabels);
 
         if ($includesLastMonth && $includesThirdWeekCurrent) {
-            $body = "*{$studentName}* සිසුවාගේ *{$className}* පන්තියේ පසුගිය මාසය සහ මෙම මාසය (*{$monthsText}*) සඳහා වන මාසික පන්ති ගාස්තු (මාසිකව *රු. {$amount}*) තවමත් අපගේ වාර්තාවල සටහන් වී නොමැති බව කාරුණිකව හා ගෞරවයෙන් සිහිපත් කරමු.\n\n"
+            $body = "*{$studentName}* {$studentPossessive} *{$className}* පන්තියේ පසුගිය මාසය සහ මෙම මාසය (*{$monthsText}*) සඳහා වන මාසික පන්ති ගාස්තු (මාසිකව *රු. {$amount}*) තවමත් අපගේ වාර්තාවල සටහන් වී නොමැති බව කාරුණිකව හා ගෞරවයෙන් සිහිපත් කරමු.\n\n"
                 .'මෙම මාසයේ තෙවන සතියට පැමිණ ඇති බැවින්, ඉදිරි පන්ති දිනයේදී හෝ ඔබට පහසු අවස්ථාවක එම ගාස්තු ගෙවා නිම කිරීමට කාරුණික වන ලෙස ගෞරවයෙන් ඉල්ලා සිටිමු.';
         } elseif ($includesLastMonth) {
-            $body = "*{$studentName}* සිසුවාගේ *{$className}* පන්තියේ පසුගිය මාසය (*{$monthsText}*) සඳහා වන පන්ති ගාස්තුව (*රු. {$amount}*) තවමත් අපගේ වාර්තාවල සටහන් වී නොමැති බව කාරුණිකව හා ගෞරවයෙන් සිහිපත් කරමු.\n\n"
+            $body = "*{$studentName}* {$studentPossessive} *{$className}* පන්තියේ පසුගිය මාසය (*{$monthsText}*) සඳහා වන පන්ති ගාස්තුව (*රු. {$amount}*) තවමත් අපගේ වාර්තාවල සටහන් වී නොමැති බව කාරුණිකව හා ගෞරවයෙන් සිහිපත් කරමු.\n\n"
                 .'ඉදිරි පන්ති දිනයේදී හෝ ඔබට පහසු අවස්ථාවක එම ගාස්තුව ගෙවා නිම කිරීමට කාරුණික වන ලෙස ගෞරවයෙන් ඉල්ලා සිටිමු.';
         } else {
-            $body = "*{$studentName}* සිසුවාගේ *{$className}* පන්තියේ මෙම මාසය (*{$monthsText}*) සඳහා වන පන්ති ගාස්තුව (*රු. {$amount}*) ගෙවීම පිළිබඳව කාරුණිකව හා ගෞරවයෙන් සිහිපත් කරමු.\n\n"
+            $body = "*{$studentName}* {$studentPossessive} *{$className}* පන්තියේ මෙම මාසය (*{$monthsText}*) සඳහා වන පන්ති ගාස්තුව (*රු. {$amount}*) ගෙවීම පිළිබඳව කාරුණිකව හා ගෞරවයෙන් සිහිපත් කරමු.\n\n"
                 .'මෙම මාසයේ තෙවන සතියට පැමිණ ඇති බැවින්, ඉදිරි පන්ති දිනයේදී හෝ ඔබට පහසු අවස්ථාවක එම ගාස්තුව ගෙවා නිම කිරීමට කාරුණික වන ලෙස ගෞරවයෙන් ඉල්ලා සිටිමු.';
         }
 
         return "🙏 *පන්ති ගාස්තු පිළිබඳ කාරුණික සිහිකැඳවීමයි*\n\n"
-            ."ආදරණීය දෙමාපිය / ශිෂ්‍යයා වෙත,\n\n"
+            ."{$salutation},\n\n"
             ."{$body}\n\n"
             ."_(යම් හෙයකින් ඔබ දැනටමත් මෙම ගාස්තුව ගෙවා ඇත්නම්, කරුණාකර මෙම පණිවිඩය නොසලකා හරින්න.)_\n\n"
             ."👨‍🏫 ගුරුභවතා: {$teacherName}\n"

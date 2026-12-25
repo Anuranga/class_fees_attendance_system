@@ -115,6 +115,67 @@ class Student extends Model
     }
 
     /**
+     * Gender-aware Sinhala student noun ("සිසුවිය" for female, "සිසුවා" for male).
+     */
+    public function sinhalaStudentNoun(): string
+    {
+        return $this->isFemale() ? 'සිසුවිය' : 'සිසුවා';
+    }
+
+    /**
+     * Gender-aware Sinhala possessive form ("සිසුවියගේ" for female, "සිසුවාගේ" for male).
+     */
+    public function sinhalaStudentPossessive(): string
+    {
+        return $this->isFemale() ? 'සිසුවියගේ' : 'සිසුවාගේ';
+    }
+
+    /**
+     * Gender-aware Sinhala greeting line for parents and student.
+     */
+    public function sinhalaSalutation(): string
+    {
+        return $this->isFemale()
+            ? 'ආදරණීය දෙමාපිය / ශිෂ්‍යාව වෙත'
+            : 'ආදරණීය දෙමාපිය / ශිෂ්‍යයා වෙත';
+    }
+
+    /**
+     * Build a warm, encouraging Sinhala WhatsApp follow-up message for an absent student.
+     */
+    public function absentFollowUpMessage(ClassRoom $class, string $date): string
+    {
+        $class->loadMissing('teacher');
+
+        $studentName = $this->full_name;
+        $studentNoun = $this->sinhalaStudentNoun();
+        $salutation = $this->sinhalaSalutation();
+        $className = $class->name;
+        $instituteLine = $class->institute_name ? " ({$class->institute_name})" : '';
+        $teacherName = $class->teacher?->name ?? 'ගුරුභවතා';
+
+        return "📚 *පන්ති පැමිණීම පිළිබඳ කාරුණික දැනුම්දීමයි*\n\n"
+            ."{$salutation},\n\n"
+            ."*{$studentName}* {$studentNoun} {$date} දින පැවැති *{$className}*{$instituteLine} පන්තියට සහභාගී වී නොමැති බව අපගේ පැමිණීමේ ලේඛනයේ සටහන් වී ඇත.\n\n"
+            ."අධ්‍යාපන කටයුතු අතපසු නොවී වඩාත් සාර්ථකව ඉදිරියට ගෙන යාම සඳහා, ඉදිරි පන්ති දිනයේදී අනිවාර්යයෙන්ම සහභාගී වීමට උත්සාහ කරන ලෙස ආදරයෙන් හා කාරුණිකව දැනුම් දෙමු.\n\n"
+            ."👨‍🏫 ගුරුභවතා: {$teacherName}\n"
+            .'ඔබගේ සාර්ථක අධ්‍යාපන ගමනට සුභ පැතුම්! 🙏';
+    }
+
+    /**
+     * Direct wa.me URL for the absent student follow-up message, or null if no valid WhatsApp number.
+     */
+    public function absentFollowUpWhatsappUrl(ClassRoom $class, string $date): ?string
+    {
+        $phone = $this->whatsapp_phone;
+        if (! $phone) {
+            return null;
+        }
+
+        return "https://wa.me/{$phone}?text=".rawurlencode($this->absentFollowUpMessage($class, $date));
+    }
+
+    /**
      * Generate next sequential student registration/admission number.
      * When $teacherId is provided, numbering starts at 0001 for that specific teacher
      * (e.g., T5-0001, T5-0002, ...) so every teacher's students start from 1 and remain globally unique.

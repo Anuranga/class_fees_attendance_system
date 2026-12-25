@@ -314,4 +314,75 @@ class AttendanceBasedFeeAndCardTypeTest extends TestCase
             ->assertSee('Nimal Physics Academy')
             ->assertSee('#059669', false);
     }
+
+    public function test_sinhala_whatsapp_messages_use_sisuwiya_for_female_and_sisuwa_for_male_including_absent_followup(): void
+    {
+        $femaleStudent = Student::create([
+            'admission_number' => Student::generateAdmissionNumber($this->teacher->id),
+            'full_name' => 'Senadi Dewanmini',
+            'gender' => 'female',
+            'contact_number' => '0771112233',
+            'guardian_name' => 'Mother',
+            'guardian_phone' => '0771112233',
+        ]);
+
+        $maleStudent = Student::create([
+            'admission_number' => Student::generateAdmissionNumber($this->teacher->id),
+            'full_name' => 'Kavindu Perera',
+            'gender' => 'male',
+            'contact_number' => '0774445566',
+            'guardian_name' => 'Father',
+            'guardian_phone' => '0774445566',
+        ]);
+
+        $femalePayment = Payment::create([
+            'class_id' => $this->classRoom->id,
+            'student_id' => $femaleStudent->id,
+            'teacher_id' => $this->teacher->id,
+            'collected_by' => $this->teacher->id,
+            'payment_type' => 'monthly',
+            'amount' => 2000,
+            'payment_month' => '2026-12',
+            'paid_date' => '2026-12-25',
+            'receipt_no' => 'RCP-FEM-01',
+            'payment_method' => 'cash',
+        ]);
+
+        $malePayment = Payment::create([
+            'class_id' => $this->classRoom->id,
+            'student_id' => $maleStudent->id,
+            'teacher_id' => $this->teacher->id,
+            'collected_by' => $this->teacher->id,
+            'payment_type' => 'monthly',
+            'amount' => 2000,
+            'payment_month' => '2026-12',
+            'paid_date' => '2026-12-25',
+            'receipt_no' => 'RCP-MAL-01',
+            'payment_method' => 'cash',
+        ]);
+
+        // Female payment receipt & courteous reminder -> සිසුවියගේ / ශිෂ්‍යාව වෙත
+        $femaleMsg = $femalePayment->whatsappMessage();
+        $this->assertStringContainsString('සිසුවියගේ', $femaleMsg);
+        $this->assertStringContainsString('ශිෂ්‍යාව වෙත', $femaleMsg);
+        $this->assertStringNotContainsString('සිසුවාගේ', $femaleMsg);
+
+        $femaleReminder = Payment::courteousReminderMessage($femaleStudent, $this->classRoom, ['2026-12'], false, true);
+        $this->assertStringContainsString('සිසුවියගේ', $femaleReminder);
+        $this->assertStringContainsString('ශිෂ්‍යාව වෙත', $femaleReminder);
+
+        // Male payment receipt -> සිසුවාගේ / ශිෂ්‍යයා වෙත
+        $maleMsg = $malePayment->whatsappMessage();
+        $this->assertStringContainsString('සිසුවාගේ', $maleMsg);
+        $this->assertStringContainsString('ශිෂ්‍යයා වෙත', $maleMsg);
+
+        // Absent follow-up message -> gender-aware + encouraging next class participation + valid wa.me URL
+        $femaleAbsentMsg = $femaleStudent->absentFollowUpMessage($this->classRoom, '2026-12-25');
+        $this->assertStringContainsString('සිසුවිය', $femaleAbsentMsg);
+        $this->assertStringContainsString('ඉදිරි පන්ති දිනයේදී', $femaleAbsentMsg);
+        $this->assertStringStartsWith('https://wa.me/94771112233?text=', (string) $femaleStudent->absentFollowUpWhatsappUrl($this->classRoom, '2026-12-25'));
+
+        $maleAbsentMsg = $maleStudent->absentFollowUpMessage($this->classRoom, '2026-12-25');
+        $this->assertStringContainsString('සිසුවා', $maleAbsentMsg);
+    }
 }

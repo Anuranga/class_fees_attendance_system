@@ -513,6 +513,18 @@
                                             Clear
                                         </button>
                                     </form>
+                                @else
+                                    @php
+                                        $absentWaUrl = $item->student->absentFollowUpWhatsappUrl($classRoom, $selectedDate);
+                                    @endphp
+                                    @if($absentWaUrl)
+                                        <a href="{{ $absentWaUrl }}" target="_blank" rel="noopener noreferrer"
+                                           class="px-2 py-1 rounded-md text-[11px] font-bold bg-emerald-600 hover:bg-emerald-500 text-white inline-flex items-center gap-1 transition-colors"
+                                           title="Send Sinhala Absent Follow-Up WhatsApp Message">
+                                            <i class="fa-brands fa-whatsapp text-xs"></i>
+                                            <span class="hidden sm:inline">Absent</span>
+                                        </a>
+                                    @endif
                                 @endif
                             </div>
                         </div>
